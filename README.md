@@ -1,27 +1,58 @@
-# AIHuMo
+# AIHMapps
 
-This repository contains two separate applications.
+AIHMapps is a collection of separate applications with one shared workspace
+launcher and a small set of common preferences, path helpers, and contracts.
+The applications have separate owners, tests, and runtime data.
 
-## Main Web App
+## Applications
 
-The existing Next.js/TypeScript web application is in `MainWebApp/`.
-Run web-app commands from that directory:
+| Folder | Purpose | Entry point |
+|---|---|---|
+| `AIHM_Workspace/` | Application launcher and navigation | `main.py` |
+| `AIHuMo_Pipeline/` | Human movement processing, annotation, alignment, and analysis | `main.py` |
+| `Justice_Dance/` | Justice Dance application | `main.py` |
+| `Cognitive_Games/` | Math, spelling, and cognitive learning games | `main.py` |
+| `Space_Workspace/` | Space Explorer and simulation | `main.py` |
+| `Historical_Map/` | Historical map and atlas | `main.py` |
+| `Vide_Code/` | Codebase learning, templates, parsers, and reconstruction exercises | package modules |
+| `shared/` | Shared preferences, paths, styles, and contracts | imported by app packages |
+| `MainWebApp/` | Responsive web annotation studio | see its README and package scripts |
+
+The desktop Hub opens each application from its own folder. Applications may
+use `shared/` and published data contracts; they must not import another
+application's private implementation. See [INTEGRATION_MAP.md](INTEGRATION_MAP.md)
+for launch and data flow, and [MIGRATION_MAP.md](MIGRATION_MAP.md) for the
+legacy retirement sequence.
+
+## Run the desktop applications
+
+Use a Python environment with the dependencies for the application you want.
+From this folder:
 
 ```powershell
-cd MainWebApp
-npm install
-npm run dev
+python AIHM_Workspace/main.py
+python AIHuMo_Pipeline/main.py
 ```
 
-For Vercel, set the project **Root Directory** to `MainWebApp`.
+The AIHuMo Pipeline uses its `requirements.txt` and rulebook. Other application
+dependencies are documented in their folder. The pipeline's shared processed
+data location is resolved by `shared/app_paths.py`; user data is deliberately
+excluded from source control.
 
-The web annotation studio is the shared responsive surface for desktop, tablet, and phone. It can load a video from the device, import portable session/feature JSON, navigate frames, edit layered annotations, and export annotation JSON. The separate standalone mobile folder has been retired so there is one web workflow to maintain.
+## Run tests
 
-For phone access away from home, deploy `MainWebApp` to an HTTPS host such as Vercel and open that public URL on the phone. `localhost` is only reachable from the computer running the development server; it is not a public address.
+```powershell
+python -m pytest AIHM_Workspace/tests Cognitive_Games/tests Historical_Map/tests Space_Workspace/tests Vide_Code/tests
+python -m pytest AIHuMo_Pipeline/tests
+```
 
-## Python Annotation App
+See the application README files for focused setup, packaging, and testing
+instructions. `MainWebApp/` is a separate Next.js application; run its own
+commands from that folder. For Vercel, set its project root to `MainWebApp`.
 
-The PyQt6 processing and annotation application is in `mainApp/`.
-See [mainApp/README.md](mainApp/README.md) for setup and run instructions.
+## Personal data and GitHub
 
-The two applications have separate dependencies and runtime paths.
+The repository excludes recordings, annotations, processed landmarks and
+features, reports, local settings, recovery state, caches, and per-user
+codebase scan results. Keep source manifests such as each app's `codebase.json`
+free of private paths and user data before committing.

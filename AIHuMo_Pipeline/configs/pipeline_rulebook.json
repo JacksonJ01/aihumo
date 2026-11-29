@@ -1,0 +1,319 @@
+{
+  "schema_version": "1.0",
+  "title": "AIHuMo Pipeline Assurance Contract",
+  "rules": [
+    {
+      "id": "PIPE-001",
+      "title": "Original recordings are immutable",
+      "severity": "critical",
+      "statement": "Processing and live capture must create new artifacts and must never overwrite or delete an original recording.",
+      "operator_action": "Keep the source recording until the completed outputs have been reviewed and backed up.",
+      "evidence": [
+        "tests/test_live_capture.py::test_atomic_camera_recording_finalizes_without_overwriting",
+        "tests/test_trim_subvideos.py::test_trim_creates_new_sessions_with_matching_features_and_annotations"
+      ]
+    },
+    {
+      "id": "PIPE-002",
+      "title": "Output identities and filenames never collide",
+      "severity": "critical",
+      "statement": "Mode, session, video, and artifact paths must be deterministic and auto-increment without overwriting existing work.",
+      "operator_action": "Use the generated session and video identifiers; do not manually merge two recording directories.",
+      "evidence": [
+        "tests/test_output_layout.py::test_session_and_video_ids_increment_past_existing_gaps",
+        "tests/test_output_layout.py::test_artifacts_increment_without_overwriting_existing_files"
+      ]
+    },
+    {
+      "id": "PIPE-003",
+      "title": "Preflight separates source, final, and temporary storage",
+      "severity": "critical",
+      "statement": "Before processing, AIHuMo must estimate source storage, final output, temporary peak storage, processing time, available space, and expected remaining space as ranges.",
+      "operator_action": "Review the estimate and destination before pressing Process.",
+      "evidence": [
+        "tests/test_resource_estimation.py::test_preflight_separates_source_final_temp_and_peak",
+        "tests/test_resource_estimation.py::test_preflight_rejects_empty_or_unknown_profile"
+      ]
+    },
+    {
+      "id": "PIPE-004",
+      "title": "The user storage reserve is enforced at every batch boundary",
+      "severity": "critical",
+      "statement": "A batch must pause safely before the next video when its projected peak would cross the user's reserved free-space threshold.",
+      "operator_action": "Free space, reduce the output profile, or select another destination before resuming.",
+      "evidence": [
+        "tests/test_resource_estimation.py::test_batch_boundary_guard_preserves_user_reserve_before_next_video",
+        "tests/test_batch_manifest.py::test_batch_pauses_before_next_job_when_projected_peak_crosses_reserve"
+      ]
+    },
+    {
+      "id": "PIPE-005",
+      "title": "Processing profiles change only declared outputs",
+      "severity": "high",
+      "statement": "Minimal, Standard, and Research profiles must be explicit; Standard preserves historical behavior and profile changes must update estimates.",
+      "operator_action": "Use Research for diagnostics, Standard for the normal complete workflow, and Minimal only when reduced outputs are intentional.",
+      "evidence": [
+        "tests/test_resource_estimation.py::test_profiles_preserve_standard_and_change_only_requested_outputs",
+        "tests/test_resource_estimation.py::test_minimal_profile_removes_skeleton_and_graph_estimates"
+      ]
+    },
+    {
+      "id": "PIPE-006",
+      "title": "Writes are atomic and failed saves are retryable",
+      "severity": "critical",
+      "statement": "Authoritative JSON and Parquet artifacts must not be left partially written, and a failed save must leave the prior valid file recoverable.",
+      "operator_action": "Retry the save after correcting the storage problem; do not discard the open workspace.",
+      "evidence": [
+        "tests/test_workspace.py::test_workspace_frame_update_is_atomic_and_validated",
+        "tests/test_desktop_recovery.py::test_annotation_back_can_retry_a_failed_save",
+        "tests/test_alignment.py::test_failed_shared_save_rolls_back_and_can_retry"
+      ]
+    },
+    {
+      "id": "PIPE-007",
+      "title": "Recovery resumes only compatible work",
+      "severity": "critical",
+      "statement": "Resume is allowed only when source identity, model, configuration, timing, and completed outputs remain compatible and valid.",
+      "operator_action": "Start a new output when AIHuMo reports an incompatible checkpoint; never force a mismatched resume.",
+      "evidence": [
+        "tests/test_processing_state.py::test_processing_state_quick_and_full_compatibility",
+        "tests/test_desktop_recovery.py::test_resume_timing_identity_and_completed_video_validation"
+      ]
+    },
+    {
+      "id": "PIPE-008",
+      "title": "Batch failures preserve completed videos and recovery state",
+      "severity": "critical",
+      "statement": "A failed or interrupted video must not invalidate previously completed batch jobs, and its error must remain available for retry.",
+      "operator_action": "Review the failed job, correct the cause, and retry only the recoverable job rather than deleting completed outputs.",
+      "evidence": [
+        "tests/test_batch_manifest.py::test_batch_manifest_tracks_recovery_state_and_outputs",
+        "tests/test_batch_manifest.py::test_batch_manifest_preserves_failure_for_retry"
+      ]
+    },
+    {
+      "id": "PIPE-009",
+      "title": "Canonical artifacts must agree on identity, frames, and time",
+      "severity": "critical",
+      "statement": "Duplicate columns, corrupt timing, identity mismatches, and inconsistent frame mappings must fail validation rather than being guessed or silently repaired.",
+      "operator_action": "Resolve the source/output mismatch before annotation or modeling.",
+      "evidence": [
+        "tests/test_validation.py::test_duplicate_columns_rejected",
+        "tests/test_validation.py::test_valid_artifacts_cannot_disagree_on_frame_mapping",
+        "tests/test_desktop_recovery.py::test_quality_review_does_not_guess_between_ambiguous_annotation_files"
+      ]
+    },
+    {
+      "id": "PIPE-010",
+      "title": "Native timestamps govern motion and playback",
+      "severity": "critical",
+      "statement": "Processing, derivatives, playback, alignment, and graph navigation must use saved timestamps and preserve timing gaps instead of assuming 30 FPS.",
+      "operator_action": "Do not reinterpret a recording by changing FPS metadata after processing.",
+      "evidence": [
+        "tests/test_feature_architecture.py::test_motion_uses_each_joints_own_validity_and_never_crosses_tracking_breaks",
+        "tests/test_windowing.py::test_windows_are_fixed_shape_at_canonical_model_fps",
+        "tests/test_desktop_recovery.py::test_annotation_playback_follows_source_timestamps_and_pauses_on_seek"
+      ]
+    },
+    {
+      "id": "PIPE-011",
+      "title": "Tracking never silently substitutes another person",
+      "severity": "critical",
+      "statement": "When target association is enabled, occlusion must produce lost/missing target data rather than replacing the participant with a passerby, and reacquisition must be explicit.",
+      "operator_action": "Review lost, occluded, and reacquired intervals before accepting movement conclusions.",
+      "evidence": [
+        "tests/test_tracking.py::test_tracker_does_not_substitute_passerby_during_occlusion",
+        "tests/test_tracking.py::test_tracker_reacquires_original_target",
+        "tests/test_tracking.py::test_tracker_keeps_target_when_passerby_appears"
+      ]
+    },
+    {
+      "id": "PIPE-012",
+      "title": "Quality analysis preserves measurements and distinguishes fast movement",
+      "severity": "high",
+      "statement": "Tracking-quality analysis must store separate warnings, preserve original feature values, and avoid labeling corroborated rapid movement as tracking failure.",
+      "operator_action": "Treat quality warnings as review cues, not automatic form errors.",
+      "evidence": [
+        "tests/test_tracking_quality_and_suggestions.py::test_tracking_quality_finds_corroborated_jump_and_preserves_input",
+        "tests/test_tracking_quality_and_suggestions.py::test_coordinated_fast_translation_is_not_called_tracking_failure"
+      ]
+    },
+    {
+      "id": "PIPE-013",
+      "title": "Suggestions remain provisional and separate",
+      "severity": "critical",
+      "statement": "Algorithmic activity, set, repetition, phase, form-review, and exercise suggestions must not overwrite accepted human annotations and must be allowed to abstain.",
+      "operator_action": "Review, edit, accept, or reject suggestions before treating them as labels.",
+      "evidence": [
+        "tests/test_tracking_quality_and_suggestions.py::test_annotation_suggestions_are_separate_stable_and_conservative",
+        "tests/test_timeline_layers.py::test_pending_suggestions_project_separately_from_saved_annotations",
+        "tests/test_exercise_mapping_and_encoding.py::test_mapping_returns_provisional_ranked_evidence"
+      ]
+    },
+    {
+      "id": "PIPE-014",
+      "title": "Annotation JSON is the source of truth",
+      "severity": "critical",
+      "statement": "Feature Parquet remains measurement input; accepted annotations are saved authoritatively in versioned JSON and derived tables may be regenerated.",
+      "operator_action": "Back up the annotation JSON with the processed recording and do not hand-edit derived annotation Parquet files.",
+      "evidence": [
+        "tests/test_annotations.py::test_annotation_state_round_trip_json",
+        "tests/test_timeline_layers.py::test_viewer_reloads_saved_annotations_without_rewriting_artifacts"
+      ]
+    },
+    {
+      "id": "PIPE-015",
+      "title": "Annotation hierarchy, ordering, and crossings are deterministic",
+      "severity": "critical",
+      "statement": "Activity contains sets, sets contain repetitions, repetitions contain phases; form/other overlays retain deterministic ordering and cross-boundary warnings.",
+      "operator_action": "Correct warnings before marking the session complete unless the crossing is intentional and documented.",
+      "evidence": [
+        "tests/test_annotations.py::test_annotation_rows_follow_activity_set_rep_phase_hierarchy",
+        "tests/test_annotations.py::test_annotation_rows_use_chronology_and_deterministic_layer_ties",
+        "tests/test_annotations.py::test_cross_boundary_overlay_is_preserved_and_warned"
+      ]
+    },
+    {
+      "id": "PIPE-016",
+      "title": "Boundary choices are layer-specific",
+      "severity": "high",
+      "statement": "Single-frame boundaries are reserved for form observations; interval layers use frame ranges and inherit applicable repetition/phase context.",
+      "operator_action": "Use a single-frame form observation for a momentary mismatch; use a form interval when the observation persists.",
+      "evidence": [
+        "tests/test_annotations.py::test_boundary_and_activity_choices_are_layer_specific",
+        "tests/test_desktop_recovery.py::test_form_single_frame_inherits_repetition_and_phase_context"
+      ]
+    },
+    {
+      "id": "PIPE-017",
+      "title": "Aligned annotation uses exactly two recordings",
+      "severity": "critical",
+      "statement": "Mode 1B alignment requires exactly two camera recordings, while Mode 0 batch session folders may still contain any number of independent videos.",
+      "operator_action": "Select one matched pair for alignment; process larger session folders in Mode 0 before choosing the pair.",
+      "evidence": [
+        "tests/test_alignment.py::test_sessions_require_exactly_two_cameras",
+        "tests/test_desktop_recovery.py::test_batch_session_discovery_remains_unrestricted_by_alignment_limit"
+      ]
+    },
+    {
+      "id": "PIPE-018",
+      "title": "Alignment preserves each camera's native frame mapping",
+      "severity": "critical",
+      "statement": "Shared intervals must map through synchronized time to each camera's own native frames without shortening existing rows or corrupting adjacent intervals.",
+      "operator_action": "Confirm the alignment offset and shared window before saving annotations or trimmed clips.",
+      "evidence": [
+        "tests/test_alignment.py::test_adjacent_activity_intervals_survive_rounding_to_slower_camera",
+        "tests/test_alignment.py::test_mode_two_does_not_shorten_existing_row_outside_trim",
+        "tests/test_alignment.py::test_aligned_annotation_layers_filter_and_save_across_two_camera_angles"
+      ]
+    },
+    {
+      "id": "PIPE-019",
+      "title": "Graph views are read-only measurement inspection",
+      "severity": "high",
+      "statement": "The graph viewer must preserve source timing, missing-data gaps, selected measurements, zoom/cursor state, and provide a scrollable multi-graph overview without rewriting source artifacts.",
+      "operator_action": "Use graphs to inspect evidence and navigate; save labels through Annotation Studio.",
+      "evidence": [
+        "tests/test_desktop_recovery.py::test_desktop_viewer_all_graphs_motion_components_and_frame_details",
+        "tests/test_desktop_recovery.py::test_long_graph_opens_and_keeps_zoom_and_cursor",
+        "tests/test_feature_architecture.py::test_viewer_readings_use_native_time_and_keep_gaps"
+      ]
+    },
+    {
+      "id": "PIPE-020",
+      "title": "Trimming preserves matching data and creates new sessions",
+      "severity": "critical",
+      "statement": "A trim operation must create new auto-incremented sessions with matching video, feature rows, and adjusted annotations while retaining the original recording.",
+      "operator_action": "Review each generated sub-session before deleting any external duplicate copy.",
+      "evidence": [
+        "tests/test_trim_subvideos.py::test_trim_creates_new_sessions_with_matching_features_and_annotations",
+        "tests/test_output_layout.py::test_artifacts_increment_without_overwriting_existing_files"
+      ]
+    },
+    {
+      "id": "PIPE-021",
+      "title": "Movement Intelligence exports are versioned and deduplicated",
+      "severity": "high",
+      "statement": "Mode 4 movement encodings must be derived from verified annotations, preserve source references and parameters, and deduplicate by content rather than overwriting source data.",
+      "operator_action": "Mark annotations complete and review repetition boundaries before adding data to the Movement Atlas.",
+      "evidence": [
+        "tests/test_exercise_mapping_and_encoding.py::test_pca_export_is_versioned_and_deduplicated",
+        "tests/test_exercise_mapping_and_encoding.py::test_shared_movement_library_refits_coordinates_across_recordings"
+      ]
+    },
+    {
+      "id": "PIPE-022",
+      "title": "Dataset construction prevents identity leakage",
+      "severity": "critical",
+      "statement": "Training datasets must pair artifacts by recording identity, retain timing gaps, and keep each participant wholly inside one train/validation/test split.",
+      "operator_action": "Inspect the manifest and split summary before training or reporting evaluation results.",
+      "evidence": [
+        "tests/test_dataset_builder.py::test_dataset_build_pairs_files_by_recording_identity",
+        "tests/test_splits.py::test_split_is_reproducible_and_keeps_whole_participants_together",
+        "tests/test_splits.py::test_partial_participant_ids_cannot_trigger_session_fallback"
+      ]
+    },
+    {
+      "id": "PIPE-023",
+      "title": "Live capture enters the canonical Mode 0 pipeline",
+      "severity": "critical",
+      "statement": "Live or prerecorded capture must finalize an atomic MP4 and hand it to the same recoverable Mode 0 analysis path as imported recordings.",
+      "operator_action": "Stop and finalize the recording before analysis; confirm the saved source path and chosen post-analysis view.",
+      "evidence": [
+        "tests/test_live_capture.py::test_prerecorded_source_uses_same_atomic_live_recorder",
+        "tests/test_live_capture.py::test_launcher_hands_recording_to_canonical_mode_zero"
+      ]
+    },
+    {
+      "id": "PIPE-024",
+      "title": "Progress is bounded, weighted, and cannot finish early",
+      "severity": "high",
+      "statement": "Stage, current-video, and overall batch progress must remain bounded and batch progress must be weighted by expected work rather than video count alone.",
+      "operator_action": "Treat completion as final only after validation succeeds and the output paths are reported.",
+      "evidence": [
+        "tests/test_processing_performance.py::test_processing_stage_classification_is_bounded_and_complete",
+        "tests/test_desktop_recovery.py::test_batch_progress_reports_current_and_frame_weighted_overall_eta"
+      ]
+    },
+    {
+      "id": "PIPE-025",
+      "title": "Technical performance history stays local",
+      "severity": "high",
+      "statement": "Processing measurements used for future estimates must be stored locally and separately from personal exercise annotations.",
+      "operator_action": "Share performance files only deliberately; they are never required for annotation review.",
+      "evidence": [
+        "tests/test_processing_performance.py::test_performance_tracker_writes_technical_local_history",
+        "tests/test_batch_manifest.py::test_batch_manifest_tracks_recovery_state_and_outputs"
+      ]
+    }
+  ],
+  "supplemental_suites": [
+    {"area": "feature mathematics", "path": "tests/test_features.py", "reason": "Single-pass feature output and schema breadth."},
+    {"area": "feature architecture", "path": "tests/test_feature_architecture.py", "reason": "Coordinate spaces, derivatives, gaps, and viewer readings."},
+    {"area": "geometry", "path": "tests/test_geometry.py", "reason": "Angle correctness and degenerate geometry."},
+    {"area": "pose inspection", "path": "tests/test_pose_inspection.py", "reason": "Video metadata and decoder-tail correction."},
+    {"area": "annotation validation", "path": "tests/test_annotations.py", "reason": "All hierarchy, boundary, migration, and warning rules."},
+    {"area": "repetition analysis", "path": "tests/test_rep_detection.py", "reason": "Timestamp-aware repetition suggestions and active-frame filtering."},
+    {"area": "tracking quality", "path": "tests/test_tracking_quality_and_suggestions.py", "reason": "Anomaly detection and conservative suggestions."},
+    {"area": "recovery and resources", "path": "tests/test_processing_state.py", "reason": "Checkpoint fingerprints and compatibility."},
+    {"area": "resource estimation", "path": "tests/test_resource_estimation.py", "reason": "Profiles, storage ranges, and low-space behavior."},
+    {"area": "batch recovery", "path": "tests/test_batch_manifest.py", "reason": "Persistent batch recovery and reserve boundaries."},
+    {"area": "output integrity", "path": "tests/test_output_layout.py", "reason": "Stable mode/session branches and non-overwriting increment rules."},
+    {"area": "alignment", "path": "tests/test_alignment.py", "reason": "Two-camera synchronization, save rollback, and native frame mapping."},
+    {"area": "timeline and viewer", "path": "tests/test_timeline_layers.py", "reason": "Read-only overlays, zoom, preferences, and playback."},
+    {"area": "live capture", "path": "tests/test_live_capture.py", "reason": "Atomic capture and canonical Mode 0 handoff."},
+    {"area": "trim operations", "path": "tests/test_trim_subvideos.py", "reason": "Video/feature/annotation correspondence after trimming."},
+    {"area": "dataset integrity", "path": "tests/test_dataset_builder.py", "reason": "Identity-safe artifact pairing."},
+    {"area": "split integrity", "path": "tests/test_splits.py", "reason": "Leakage-resistant reproducible dataset splits."},
+    {"area": "movement intelligence", "path": "tests/test_exercise_mapping_and_encoding.py", "reason": "Provisional mapping and versioned movement encodings."},
+    {"area": "desktop integration", "path": "tests/test_desktop_recovery.py", "reason": "Cross-mode UI, recovery, graph, processing, and annotation integration."}
+  ],
+  "field_suites": [
+    {
+      "area": "real-video live capture and Mode 0",
+      "path": "tests/test_live_capture_real_video.py",
+      "requirement": "The configured S0005 source video, reference Parquets, and MediaPipe model must be present.",
+      "reason": "Replays a 2:47 recording through atomic live capture, canonical Mode 0 processing, screenshot checkpoints, and landmark/feature comparison."
+    }
+  ]
+}

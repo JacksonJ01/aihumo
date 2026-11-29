@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "featureSource": "AIHuMo processed feature Parquet",
+  "games": [
+    {"id": "just_dance", "title": "Justice Dance", "category": "Dance and rhythm", "rule": "dance", "description": "Dance, rhythm, and partner-sync challenges in one music-focused workspace.", "objective": "Build timing, movement consistency, coordination, and replay similarity.", "target_period_s": 0.75, "tolerance": 0.25}
+  ]
+}

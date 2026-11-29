@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "template_type": "general_codebase_category_template",
+  "template_name": "Vide Code General Codebase Template",
+  "purpose": "Give an AI a consistent structure for separating any software project into learnable and searchable categories.",
+  "instructions": {
+    "preserve_source": true,
+    "use_project_relative_paths": true,
+    "do_not_modify_source_files": true,
+    "keep_empty_categories": true,
+    "allow_file_in_multiple_categories": true,
+    "explain_uncertain_classifications": true,
+    "exclude_by_default": [
+      "tests and fixtures",
+      "generated output",
+      "build and distribution folders",
+      "dependency and vendor folders",
+      "caches and temporary files",
+      "secrets, credentials, and private data",
+      "large media and database files"
+    ]
+  },
+  "categories": {
+    "entry_points": {
+      "description": "Files that launch, configure, or orchestrate the application.",
+      "examples": ["main", "app launcher", "CLI entry point", "server startup", "package entry point"]
+    },
+    "core_domain": {
+      "description": "The primary business, scientific, creative, or game logic that gives the project its purpose.",
+      "examples": ["movement rules", "order processing", "lesson logic", "simulation entities"]
+    },
+    "ui_desktop": {
+      "description": "Desktop windows, dialogs, widgets, menus, keyboard handling, and native application views.",
+      "examples": ["PyQt", "WPF", "Qt", "Tkinter", "Electron"]
+    },
+    "ui_web": {
+      "description": "Browser-facing pages, components, routes, layouts, styles, and client-side interaction.",
+      "examples": ["HTML", "CSS", "React", "Vue", "Angular", "browser JavaScript"]
+    },
+    "api_backend": {
+      "description": "Servers, API routes, request handlers, services, background jobs, and orchestration layers.",
+      "examples": ["REST", "GraphQL", "FastAPI", "Django", "Express", "webhooks"]
+    },
+    "data_processing": {
+      "description": "Import, transformation, validation, export, serialization, ETL, and pipeline code.",
+      "examples": ["CSV", "JSON", "Parquet", "dataframes", "batch processing"]
+    },
+    "data_storage": {
+      "description": "Database models, queries, migrations, repositories, caches, and file-storage adapters.",
+      "examples": ["SQLite", "PostgreSQL", "ORM models", "blob storage"]
+    },
+    "algorithms_math": {
+      "description": "Algorithms, mathematical operations, geometry, statistics, optimization, and numerical methods.",
+      "examples": ["PCA", "clustering", "sorting", "feature extraction", "matrix operations"]
+    },
+    "machine_learning": {
+      "description": "Training, inference, feature preparation, model definitions, evaluation, and model artifacts.",
+      "examples": ["classifiers", "embeddings", "pose models", "training loops"]
+    },
+    "visualization": {
+      "description": "Charts, graphs, plots, dashboards, rendering, drawing, animation, and visual exports.",
+      "examples": ["Matplotlib", "Plotly", "OpenGL", "canvas rendering"]
+    },
+    "integrations": {
+      "description": "Adapters for external applications, devices, libraries, services, or hardware.",
+      "examples": ["camera input", "file watchers", "third-party SDKs", "serial devices"]
+    },
+    "security": {
+      "description": "Authentication, authorization, permissions, encryption, validation boundaries, and secret handling.",
+      "examples": ["login", "roles", "tokens", "security middleware"]
+    },
+    "configuration": {
+      "description": "Settings, environment configuration, schemas, feature flags, dependency declarations, and constants.",
+      "examples": [".env example", "config files", "pyproject", "package manifests"]
+    },
+    "cloud_deployment": {
+      "description": "Cloud resources, deployment automation, containers, CI/CD, infrastructure, and hosting configuration.",
+      "examples": ["Docker", "GitHub Actions", "Terraform", "serverless"]
+    },
+    "testing": {
+      "description": "Unit, integration, end-to-end, performance, fixture, and test-support files.",
+      "examples": ["pytest", "Jest", "Playwright", "fixtures", "benchmarks"]
+    },
+    "documentation": {
+      "description": "User guides, developer guides, architecture notes, API references, and project decisions.",
+      "examples": ["README", "Markdown guides", "change logs", "design notes"]
+    },
+    "assets_resources": {
+      "description": "Images, icons, fonts, templates, sample data, model files, and other runtime resources.",
+      "examples": ["icons", "themes", "sample media", "model weights"]
+    },
+    "other": {
+      "description": "Files that do not fit another category or require human review.",
+      "examples": []
+    }
+  },
+  "output_contract": {
+    "required_files": ["codebase.json", "PROJECT_README.md", "analysis-notes.md"],
+    "codebase_json_rules": [
+      "Copy every category from this template, even when its files list is empty.",
+      "Use project-relative paths only.",
+      "Store selected files in a files array under each category.",
+      "Add a review_notes array for ambiguous or multi-category decisions.",
+      "Do not add measured AST counts to the source manifest; Vide Code writes those to codebase.analyzed.json."
+    ]
+  }
+}

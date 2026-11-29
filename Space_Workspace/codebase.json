@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0",
+  "template": "Vide Code General Codebase Template",
+  "project": {
+    "name": "Space_Workspace",
+    "root": ".",
+    "learning_tool": "Vide Code"
+  },
+  "entry_points": [
+    "main.py"
+  ],
+  "categories": {
+    "entry_points": {
+      "description": "Files that launch, configure, or orchestrate the application.",
+      "files": [
+        "main.py"
+      ]
+    },
+    "core_domain": {
+      "description": "The primary business, scientific, creative, or game logic that gives the project its purpose.",
+      "files": [
+        "__init__.py",
+        "app_paths.py",
+        "preferences.py",
+        "space_explorer/__init__.py",
+        "space_explorer/catalog.py",
+        "space_explorer/fits_data.py",
+        "space_explorer/mast.py",
+        "space_explorer/other_archives.py",
+        "space_explorer/overlap.py",
+        "space_simulation.py",
+        "space_workspace.py",
+        "subapp_style.py",
+        "timeline_layers.py"
+      ]
+    },
+    "ui_desktop": {
+      "description": "Desktop windows, dialogs, widgets, menus, keyboard handling, and native application views.",
+      "files": [
+        "space_explorer/ui.py",
+        "space_simulation_widget.py"
+      ]
+    },
+    "ui_web": {
+      "description": "Browser-facing pages, components, routes, layouts, styles, and client-side interaction.",
+      "files": []
+    },
+    "api_backend": {
+      "description": "Servers, API routes, request handlers, services, background jobs, and orchestration layers.",
+      "files": []
+    },
+    "data_processing": {
+      "description": "Import, transformation, validation, export, serialization, ETL, and pipeline code.",
+      "files": []
+    },
+    "data_storage": {
+      "description": "Database models, queries, migrations, repositories, caches, and file-storage adapters.",
+      "files": [
+        "space_explorer/storage.py"
+      ]
+    },
+    "algorithms_math": {
+      "description": "Algorithms, mathematical operations, geometry, statistics, optimization, and numerical methods.",
+      "files": []
+    },
+    "machine_learning": {
+      "description": "Training, inference, feature preparation, model definitions, evaluation, and model artifacts.",
+      "files": [
+        "space_explorer/models.py"
+      ]
+    },
+    "visualization": {
+      "description": "Charts, graphs, plots, dashboards, rendering, drawing, animation, and visual exports.",
+      "files": []
+    },
+    "integrations": {
+      "description": "Adapters for external applications, devices, libraries, services, or hardware.",
+      "files": []
+    },
+    "security": {
+      "description": "Authentication, authorization, permissions, encryption, validation boundaries, and secret handling.",
+      "files": []
+    },
+    "configuration": {
+      "description": "Settings, environment configuration, schemas, feature flags, dependency declarations, and constants.",
+      "files": []
+    },
+    "cloud_deployment": {
+      "description": "Cloud resources, deployment automation, containers, CI/CD, infrastructure, and hosting configuration.",
+      "files": []
+    },
+    "testing": {
+      "description": "Unit, integration, end-to-end, performance, fixture, and test-support files.",
+      "files": [
+        "tests/conftest.py",
+        "tests/test_space_simulation.py",
+        "tests/test_space_workspace.py"
+      ]
+    },
+    "documentation": {
+      "description": "User guides, developer guides, architecture notes, API references, and project decisions.",
+      "files": [
+        "README.md"
+      ]
+    },
+    "assets_resources": {
+      "description": "Images, icons, fonts, templates, sample data, model files, and other runtime resources.",
+      "files": []
+    },
+    "other": {
+      "description": "Files that do not fit another category or require human review.",
+      "files": [
+        "codebase.json"
+      ]
+    }
+  },
+  "exclusions": {
+    "directories": [
+      ".cache",
+      ".git",
+      ".mypy_cache",
+      ".next",
+      ".pytest-audit",
+      ".pytest_cache",
+      ".ruff_cache",
+      ".turbo",
+      ".venv",
+      ".vercel",
+      "__pycache__",
+      "_archive",
+      "build",
+      "coverage",
+      "data",
+      "dist",
+      "full_model",
+      "mainApp",
+      "node_modules",
+      "playwright-report",
+      "reports",
+      "test-results",
+      "venv"
+    ],
+    "policy": "Generated outputs, dependencies, caches, and private data are excluded."
+  },
+  "review_notes": [
+    "All template categories are retained, including categories with no project files.",
+    "Paths are relative to this project folder."
+  ]
+}

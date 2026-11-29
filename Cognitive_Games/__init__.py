@@ -1,0 +1,1 @@
+"""Standalone cognitive learning applications."""

@@ -1,26 +1,78 @@
-# Repository-level local files
+# Editor, operating-system, and Python-generated files
 .DS_Store
-*.pem
-.env
-.env*.local
+Thumbs.db
+desktop.ini
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
 node_modules/
 .next/
 out/
 build/
+dist/
 
-# Python annotation app runtime artifacts
+# Local secrets and machine-specific state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.lnk
+*.local
+*.log
+
+# AIHuMo user data, recovery, reports, and local runtime settings
+AIHuMo_Pipeline/data/
+AIHuMo_Pipeline/incoming/
+AIHuMo_Pipeline/reports/
+AIHuMo_Pipeline/.aihumo/
+AIHuMo_Pipeline/full_model/*.task
+AIHuMo_Pipeline/full_model/*.tflite
+AIHuMo_Pipeline/full_model/*.pt
+# Large local reference books and extracted course packets
+AIHuMo_Pipeline/docs/curriculum_sources/
+AIHuMo_Pipeline/docs/jax_math_openstax_ranges/
+AIHuMo_Pipeline/docs/jax_math_reading_excerpts/
+AIHuMo_Pipeline/**/*.mp4
+AIHuMo_Pipeline/**/*.mov
+AIHuMo_Pipeline/**/*.avi
+AIHuMo_Pipeline/**/*.mkv
+AIHuMo_Pipeline/**/*.parquet
+AIHuMo_Pipeline/**/*.partial
+
+# Per-user app state and generated analysis outputs
+**/data/
+**/reports/
+**/.aihumo/
+**/codebase-analysis.json
+**/codebase-cache/
+*.sqlite
+*.sqlite3
+*.db
+
+# Legacy checkout content while the source split is in progress
+mainApp/
 mainApp/.venv/
 mainApp/.pytest_cache/
 mainApp/.aihumo/
 mainApp/data/
 mainApp/reports/
-mainApp/full_model/
+mainApp/full_model/*.task
 mainApp/**/*.pyc
 mainApp/**/*.mp4
 mainApp/**/*.mov
 mainApp/**/*.avi
 mainApp/**/*.mkv
 mainApp/**/*.parquet
-mainApp/**/*.task
 mainApp/**/*.pt
 mainApp/**/*.tflite
+
+# Next.js local environment and artifacts
+MainWebApp/.env.local
+MainWebApp/.vercel/

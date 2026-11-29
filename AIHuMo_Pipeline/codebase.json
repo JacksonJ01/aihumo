@@ -1,0 +1,289 @@
+{
+  "schema_version": "1.0",
+  "template": "Vide Code General Codebase Template",
+  "project": {
+    "name": "AIHuMo_Pipeline",
+    "root": ".",
+    "learning_tool": "Vide Code"
+  },
+  "entry_points": [
+    "main.py"
+  ],
+  "categories": {
+    "entry_points": {
+      "description": "Files that launch, configure, or orchestrate the application.",
+      "files": [
+        "main.py"
+      ]
+    },
+    "core_domain": {
+      "description": "The primary business, scientific, creative, or game logic that gives the project its purpose.",
+      "files": [
+        "app/AIHuMoDataStudio.py",
+        "app/app_paths.py",
+        "app/branding.py",
+        "app/common.py",
+        "app/exercise_mapping_review.py",
+        "app/live_capture.py",
+        "app/mode0_batch.py",
+        "app/mode0_process.py",
+        "app/mode1_annotation.py",
+        "app/mode2_alignment.py",
+        "app/orientation_cube.py",
+        "app/output_layout.py",
+        "app/playback.py",
+        "app/pose_viewer.py",
+        "app/preferences.py",
+        "app/preflight.py",
+        "app/quality_review.py",
+        "app/subapp_style.py",
+        "app/suggestion_review.py",
+        "app/timeline_layers.py",
+        "app/trim_subvideos.py",
+        "scripts/create_session.py",
+        "scripts/evaluate.py",
+        "scripts/extract_landmarks.py",
+        "scripts/process_video.py",
+        "scripts/simulate_end_to_end.py",
+        "scripts/slice_jax_openstax_ranges.py",
+        "src/aihumo/__init__.py",
+        "src/aihumo/alignment.py",
+        "src/aihumo/annotation_suggestions.py",
+        "src/aihumo/annotations.py",
+        "src/aihumo/evaluate.py",
+        "src/aihumo/exercise_library.py",
+        "src/aihumo/exercise_mapping.py",
+        "src/aihumo/game_engine.py",
+        "src/aihumo/ids.py",
+        "src/aihumo/performance.py",
+        "src/aihumo/pose.py",
+        "src/aihumo/quality.py",
+        "src/aihumo/recent_work.py",
+        "src/aihumo/rep_detection.py",
+        "src/aihumo/reps.py",
+        "src/aihumo/scaling.py",
+        "src/aihumo/splits.py",
+        "src/aihumo/tracking.py",
+        "src/aihumo/tracking_quality.py",
+        "src/aihumo/validation.py",
+        "src/aihumo/workspace.py"
+      ]
+    },
+    "ui_desktop": {
+      "description": "Desktop windows, dialogs, widgets, menus, keyboard handling, and native application views.",
+      "files": [
+        "docs/curriculum_sources/openstax-osbooks-prealgebra-bundle/.github/settings.yml",
+        "requirements.txt",
+        "scripts/build_windows.py",
+        "src/aihumo/windowing.py"
+      ]
+    },
+    "ui_web": {
+      "description": "Browser-facing pages, components, routes, layouts, styles, and client-side interaction.",
+      "files": []
+    },
+    "api_backend": {
+      "description": "Servers, API routes, request handlers, services, background jobs, and orchestration layers.",
+      "files": []
+    },
+    "data_processing": {
+      "description": "Import, transformation, validation, export, serialization, ETL, and pipeline code.",
+      "files": [
+        "AI Humo EXE pipeline/PORTABLE_README.txt",
+        "AI Humo EXE pipeline/requirements-build-unix.txt",
+        "app/processing_resume.py",
+        "configs/pipeline_rulebook.json",
+        "scripts/build_dataset.py",
+        "scripts/build_video_manifest.py",
+        "scripts/create_codebase_manifest.py",
+        "scripts/exportVideCodeStudies.py",
+        "scripts/run_pipeline_assurance.py",
+        "src/aihumo/batch_manifest.py",
+        "src/aihumo/dataset.py",
+        "src/aihumo/dataset_builder.py",
+        "src/aihumo/metadata.py",
+        "src/aihumo/processing.py",
+        "src/aihumo/processing_state.py"
+      ]
+    },
+    "data_storage": {
+      "description": "Database models, queries, migrations, repositories, caches, and file-storage adapters.",
+      "files": [
+        "src/aihumo/storage.py"
+      ]
+    },
+    "algorithms_math": {
+      "description": "Algorithms, mathematical operations, geometry, statistics, optimization, and numerical methods.",
+      "files": [
+        "app/angle_overlay.py",
+        "scripts/build_features.py",
+        "scripts/build_features_all.py",
+        "scripts/build_jax_math_excerpts.py",
+        "scripts/export_movement_encoding.py",
+        "scripts/prepare_viewer_features.py",
+        "src/aihumo/features.py",
+        "src/aihumo/geometry.py",
+        "src/aihumo/movement_encoding.py"
+      ]
+    },
+    "machine_learning": {
+      "description": "Training, inference, feature preparation, model definitions, evaluation, and model artifacts.",
+      "files": [
+        "scripts/train.py",
+        "src/aihumo/model.py"
+      ]
+    },
+    "visualization": {
+      "description": "Charts, graphs, plots, dashboards, rendering, drawing, animation, and visual exports.",
+      "files": [
+        "app/aligned_graph_viewer.py",
+        "app/graph_navigation.py",
+        "app/graph_viewer.py",
+        "app/joint_graph.py",
+        "app/movement_atlas.py",
+        "scripts/apply_pose_artwork_overlay.py",
+        "src/aihumo/graphs.py"
+      ]
+    },
+    "integrations": {
+      "description": "Adapters for external applications, devices, libraries, services, or hardware.",
+      "files": []
+    },
+    "security": {
+      "description": "Authentication, authorization, permissions, encryption, validation boundaries, and secret handling.",
+      "files": []
+    },
+    "configuration": {
+      "description": "Settings, environment configuration, schemas, feature flags, dependency declarations, and constants.",
+      "files": [
+        "configs/config.json",
+        "configs/exercise_signatures.json",
+        "configs/vibedev_codebase_template.json",
+        "docs/curriculum_sources/openstax-osbooks-prealgebra-bundle/.vscode/settings.json",
+        "pyproject.toml",
+        "src/aihumo/config.py"
+      ]
+    },
+    "cloud_deployment": {
+      "description": "Cloud resources, deployment automation, containers, CI/CD, infrastructure, and hosting configuration.",
+      "files": []
+    },
+    "testing": {
+      "description": "Unit, integration, end-to-end, performance, fixture, and test-support files.",
+      "files": [
+        "tests/__init__.py",
+        "tests/conftest.py",
+        "tests/test_alignment.py",
+        "tests/test_annotations.py",
+        "tests/test_artwork_pose_overlay.py",
+        "tests/test_batch_manifest.py",
+        "tests/test_dataset_builder.py",
+        "tests/test_desktop_recovery.py",
+        "tests/test_exercise_mapping_and_encoding.py",
+        "tests/test_feature_architecture.py",
+        "tests/test_features.py",
+        "tests/test_geometry.py",
+        "tests/test_live_capture.py",
+        "tests/test_live_capture_real_video.py",
+        "tests/test_output_layout.py",
+        "tests/test_pipeline_rulebook.py",
+        "tests/test_pose_inspection.py",
+        "tests/test_processing_performance.py",
+        "tests/test_processing_state.py",
+        "tests/test_rep_detection.py",
+        "tests/test_resource_estimation.py",
+        "tests/test_splits.py",
+        "tests/test_startup_setup.py",
+        "tests/test_timeline_layers.py",
+        "tests/test_tracking.py",
+        "tests/test_tracking_quality_and_suggestions.py",
+        "tests/test_trim_subvideos.py",
+        "tests/test_validation.py",
+        "tests/test_windowing.py",
+        "tests/test_workspace.py"
+      ]
+    },
+    "documentation": {
+      "description": "User guides, developer guides, architecture notes, API references, and project decisions.",
+      "files": [
+        "AI Humo EXE pipeline/BUILDING.md",
+        "AI Humo EXE pipeline/Linux/README.md",
+        "AI Humo EXE pipeline/README.md",
+        "AI Humo EXE pipeline/Windows/README.md",
+        "AI Humo EXE pipeline/macOS/README.md",
+        "AiHuMo_Pipe.md",
+        "README.md",
+        "docs/AIHUMO_PIPELINE_RULEBOOK.md",
+        "docs/APP_GUIDES.md",
+        "docs/FILE_ORGANIZATION.md",
+        "docs/FINAL_UPGRADE_AUDIT.md",
+        "docs/HUB_ARTWORK_SYSTEM.md",
+        "docs/MODE_OUTPUT_ROUTING_SPEC.md",
+        "docs/POSE_ARTWORK_AUDIT.md",
+        "docs/VIBEDEV_AI_PROJECT_ANALYSIS_GUIDE.md",
+        "docs/VIBEDEV_PROJECT_README_TEMPLATE.md",
+        "docs/curriculum_sources/openstax-osbooks-prealgebra-bundle/README.md",
+        "docs/spatial_games_plan.md",
+        "docs/vide_code_study_engine.md"
+      ]
+    },
+    "assets_resources": {
+      "description": "Images, icons, fonts, templates, sample data, model files, and other runtime resources.",
+      "files": [
+        "assets/hub_card_specs/focus_graph_2d.json",
+        "assets/hub_card_specs/focus_mirror_match.json",
+        "assets/hub_card_specs/professional_avoid.json",
+        "assets/hub_card_specs/professional_ergonomics.json",
+        "assets/hub_card_specs/professional_freeze.json",
+        "assets/hub_card_specs/professional_mirror.json",
+        "assets/hub_card_specs/professional_mirror_match.json",
+        "assets/hub_card_specs/professional_obstacle.json",
+        "assets/hub_card_specs/professional_partner.json",
+        "assets/hub_card_specs/professional_pipeline.json",
+        "assets/hub_card_specs/professional_rhythm.json",
+        "src/aihumo/resource_estimation.py"
+      ]
+    },
+    "other": {
+      "description": "Files that do not fit another category or require human review.",
+      "files": [
+        "codebase.json",
+        "docs/curriculum_sources/openstax-osbooks-prealgebra-bundle/.devcontainer/devcontainer.json",
+        "docs/curriculum_sources/openstax-osbooks-prealgebra-bundle/.gitpod.yml",
+        "docs/vide_code_codebase_template.json"
+      ]
+    }
+  },
+  "exclusions": {
+    "directories": [
+      ".cache",
+      ".git",
+      ".mypy_cache",
+      ".next",
+      ".pytest-audit",
+      ".pytest_cache",
+      ".ruff_cache",
+      ".turbo",
+      ".venv",
+      ".vercel",
+      "__pycache__",
+      "_archive",
+      "build",
+      "coverage",
+      "data",
+      "dist",
+      "full_model",
+      "mainApp",
+      "node_modules",
+      "playwright-report",
+      "reports",
+      "test-results",
+      "venv"
+    ],
+    "policy": "Generated outputs, dependencies, caches, and private data are excluded."
+  },
+  "review_notes": [
+    "All template categories are retained, including categories with no project files.",
+    "Paths are relative to this project folder."
+  ]
+}

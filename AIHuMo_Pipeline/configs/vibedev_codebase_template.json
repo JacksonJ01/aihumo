@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "",
+    "description": "",
+    "root": "",
+    "language": "python",
+    "entry_points": [],
+    "notes": []
+  },
+  "categories": {
+    "frontend": {"description": "Browser-facing UI, templates, and client interaction.", "files": []},
+    "ui_desktop": {"description": "Desktop windows, widgets, dialogs, and presentation logic.", "files": []},
+    "backend": {"description": "Application orchestration, services, and domain workflows.", "files": []},
+    "domain": {"description": "Core business or scientific concepts specific to the application.", "files": []},
+    "movement": {"description": "Pose, tracking, movement, exercise, and motion analysis.", "files": []},
+    "math": {"description": "Geometry, statistics, algorithms, measurements, and calculations.", "files": []},
+    "data_processing": {"description": "File I/O, parsing, transformation, datasets, and pipelines.", "files": []},
+    "visualization": {"description": "Charts, graphs, renderers, artwork, and visual overlays.", "files": []},
+    "testing": {"description": "Unit tests, integration tests, fixtures, and QA helpers.", "files": []},
+    "security": {"description": "Authentication, authorization, validation, secrets, and safe execution.", "files": []},
+    "cloud": {"description": "Deployment, hosting, cloud APIs, queues, and remote storage.", "files": []},
+    "configuration": {"description": "Settings, schemas, environment configuration, and build metadata.", "files": []},
+    "documentation": {"description": "Markdown, guides, examples, and project explanations.", "files": []},
+    "other": {"description": "Files not yet assigned to a learning category.", "files": []}
+  },
+  "analysis": {
+    "generated_at": "",
+    "scan_id": "",
+    "files": {},
+    "category_stats": {}
+  }
+}
