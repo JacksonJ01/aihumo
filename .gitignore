@@ -56,7 +56,7 @@ AIHuMo_Pipeline/**/*.partial
 *.sqlite3
 *.db
 
-# Legacy checkout content while the source split is in progress
+# Retired local legacy checkout; preserve local state without publishing it
 mainApp/
 mainApp/.venv/
 mainApp/.pytest_cache/
