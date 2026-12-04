@@ -1,0 +1,61 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AIHM Workspace",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\AIHM_Workspace\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "AIHuMo Pipeline",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\AiHuMoPipeline\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Justice Dance",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\Justice_Dance\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Cognitive Games",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\Cognitive_Games\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Space Workspace",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\Space_Workspace\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Historical Map",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\Historical_Map\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Vide Code",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\Vide_Code\\main.py",
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

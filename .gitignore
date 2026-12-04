@@ -28,23 +28,23 @@ dist/
 *.log
 
 # AIHuMo user data, recovery, reports, and local runtime settings
-AIHuMo_Pipeline/data/
-AIHuMo_Pipeline/incoming/
-AIHuMo_Pipeline/reports/
-AIHuMo_Pipeline/.aihumo/
-AIHuMo_Pipeline/full_model/*.task
-AIHuMo_Pipeline/full_model/*.tflite
-AIHuMo_Pipeline/full_model/*.pt
+AiHuMoPipeline/data/
+AiHuMoPipeline/incoming/
+AiHuMoPipeline/reports/
+AiHuMoPipeline/.aihumo/
+AiHuMoPipeline/full_model/*.task
+AiHuMoPipeline/full_model/*.tflite
+AiHuMoPipeline/full_model/*.pt
 # Large local reference books and extracted course packets
-AIHuMo_Pipeline/docs/curriculum_sources/
-AIHuMo_Pipeline/docs/jax_math_openstax_ranges/
-AIHuMo_Pipeline/docs/jax_math_reading_excerpts/
-AIHuMo_Pipeline/**/*.mp4
-AIHuMo_Pipeline/**/*.mov
-AIHuMo_Pipeline/**/*.avi
-AIHuMo_Pipeline/**/*.mkv
-AIHuMo_Pipeline/**/*.parquet
-AIHuMo_Pipeline/**/*.partial
+AiHuMoPipeline/docs/curriculum_sources/
+AiHuMoPipeline/docs/jax_math_openstax_ranges/
+AiHuMoPipeline/docs/jax_math_reading_excerpts/
+AiHuMoPipeline/**/*.mp4
+AiHuMoPipeline/**/*.mov
+AiHuMoPipeline/**/*.avi
+AiHuMoPipeline/**/*.mkv
+AiHuMoPipeline/**/*.parquet
+AiHuMoPipeline/**/*.partial
 
 # Per-user app state and generated analysis outputs
 **/data/
@@ -55,23 +55,6 @@ AIHuMo_Pipeline/**/*.partial
 *.sqlite
 *.sqlite3
 *.db
-
-# Retired local legacy checkout; preserve local state without publishing it
-mainApp/
-mainApp/.venv/
-mainApp/.pytest_cache/
-mainApp/.aihumo/
-mainApp/data/
-mainApp/reports/
-mainApp/full_model/*.task
-mainApp/**/*.pyc
-mainApp/**/*.mp4
-mainApp/**/*.mov
-mainApp/**/*.avi
-mainApp/**/*.mkv
-mainApp/**/*.parquet
-mainApp/**/*.pt
-mainApp/**/*.tflite
 
 # Next.js local environment and artifacts
 MainWebApp/.env.local

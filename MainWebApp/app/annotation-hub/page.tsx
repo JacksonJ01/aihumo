@@ -58,8 +58,8 @@ export default function AnnotationHubPage() {
     <AppPage>
       <PageHero
         eyebrow="Annotation hub"
-        title="Move between browser annotation and the full desktop pipeline without leaving AIHM."
-        description="Browser-ready tools stay inside this website and open in the same tab. The desktop application remains the processing workspace for canonical Parquet generation, multi-camera alignment, graph analysis, and movement games."
+        title="Move between browser annotation and AIHM data tools without leaving AIHM."
+        description="Browser-ready tools stay inside this website and open in the same tab. Uploads and annotations remain available through the web workspace, with portable JSON data for later analysis."
         actions={[
           { href: "/workouts/annotation", label: "Annotate in this browser" },
           { href: "/workouts", label: "Open live workout", secondary: true },
@@ -95,9 +95,9 @@ export default function AnnotationHubPage() {
       </SectionCard>
 
       <SectionCard
-        eyebrow="Desktop pipeline"
+        eyebrow="Data services"
         title="Processing and advanced movement analysis"
-        description="These features use native Python, PyQt6, OpenCV, MediaPipe, and local Parquet files. They remain in the downloadable desktop application rather than running inside Vercel."
+        description="These tools prepare uploads, annotations, and portable movement data for web based workflows."
       >
         <div className="grid gap-4 lg:grid-cols-3">
           {desktopTools.map(({ title, description, icon: Icon }) => (
