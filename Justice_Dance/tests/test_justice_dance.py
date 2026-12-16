@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from AIHMapps.Justice_Dance.movementGames import (
+from AiHMapps.Justice_Dance.movementGames import (
     GAME_VARIANTS,
     MovementGameDialog,
     MovementGameEngine,
@@ -13,7 +13,7 @@ from AIHMapps.Justice_Dance.movementGames import (
     load_feature_recording,
     load_game_definitions,
 )
-from AIHMapps.shared.preferences import DesktopPreferences, PreferenceStore
+from AiHMapps.shared.preferences import DesktopPreferences, PreferenceStore
 from aihumo.game_engine import LoopState
 from PyQt6.QtWidgets import QDialog
 
@@ -44,7 +44,7 @@ def test_movement_games_share_settings_and_refresh_theme(qt_app, tmp_path, monke
         assert dialog.settings_button.isEnabled()
         assert "#f5f7fb" in dialog.styleSheet()
         store.save(DesktopPreferences(theme="Dark", game_high_contrast_targets=True, setup_completed=True))
-        monkeypatch.setattr("AIHMapps.Justice_Dance.movementGames.PreferencesDialog.exec", lambda _self: QDialog.DialogCode.Accepted)
+        monkeypatch.setattr("AiHMapps.Justice_Dance.movementGames.PreferencesDialog.exec", lambda _self: QDialog.DialogCode.Accepted)
         dialog.open_settings()
         assert dialog.preferences.theme == "Dark"
         assert dialog.canvas.high_contrast
@@ -337,7 +337,7 @@ def test_every_game_dialog_renders_shared_canvas(qt_app):
 
 def test_every_game_dialog_control_loop_is_safe(qt_app, monkeypatch, tmp_path):
     """Click each non-destructive control for every configured game mode."""
-    monkeypatch.setattr("AIHMapps.Justice_Dance.movementGames.QFileDialog.getOpenFileName", lambda *args: ("", ""))
+    monkeypatch.setattr("AiHMapps.Justice_Dance.movementGames.QFileDialog.getOpenFileName", lambda *args: ("", ""))
     frame = game_frame(24)
     frame["_game_time_s"] = frame["timestamp_s"]
     frame["_game_frame_id"] = frame["frame_id"]
@@ -366,7 +366,7 @@ def test_every_game_dialog_control_loop_is_safe(qt_app, monkeypatch, tmp_path):
             assert dialog.start_button.text() == "Start"
             result_path = tmp_path / f"{definition.id}.json"
             monkeypatch.setattr(
-                "AIHMapps.Justice_Dance.movementGames.QFileDialog.getSaveFileName",
+                "AiHMapps.Justice_Dance.movementGames.QFileDialog.getSaveFileName",
                 lambda *args, path=result_path: (str(path), "JSON (*.json)"),
             )
             dialog.save_results_button.setEnabled(True)

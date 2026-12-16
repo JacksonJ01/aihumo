@@ -9,7 +9,7 @@
 | Canonical folder | Owns | Entry point |
 |---|---|---|
 | `AIHM_Workspace/` | Hub, app catalog, navigation, artwork, and app guides | `AIHM_Workspace/main.py` |
-| `AIHuMo_Pipeline/` | Modes 0–5, movement processing, annotation, models, and pipeline tests | `AIHuMo_Pipeline/main.py` |
+| `AiHuMoPipeline/` | Modes 0–5, movement processing, annotation, models, and pipeline tests | `AiHuMoPipeline/main.py` |
 | `Justice_Dance/` | Justice Dance experience and its assets | `Justice_Dance/main.py` |
 | `Space_Workspace/` | Space Explorer and Space Simulation | `Space_Workspace/main.py` |
 | `Historical_Map/` | Historical atlas and map experience | `Historical_Map/main.py` |
@@ -23,19 +23,24 @@ An app may depend on `shared` and on published data contracts. It must not copy 
 
 ```text
 AIHM_Workspace
-  ├── launches AIHuMo_Pipeline
+  ├── launches AiHuMoPipeline
   ├── launches Space_Workspace
   ├── launches Historical_Map
   ├── launches Cognitive_Games
   ├── launches Justice_Dance
   └── opens Vide_Code
 
-AIHuMo_Pipeline ──> shared preferences, paths, style, and contracts
+AiHuMoPipeline ──> shared preferences, paths, style, and contracts
 Other applications ──> shared interfaces only
-AIHuMo_Pipeline outputs ──> stable processed-data root ──> Mode 1 annotations / Mode 4 movement intelligence
+AiHuMoPipeline outputs ──> stable processed-data root ──> Mode 1 annotations / Mode 4 movement intelligence
 ```
 
-The stable processed-data location is user data, not source code. Existing completed outputs and recovery state are preserved. During migration, the legacy `mainApp/data` path remains readable until all saved references and recovery manifests have been verified against the new default location.
+The canonical pipeline data location is `AiHuMoPipeline/data`. It contains
+`Mode0` through `Mode5`, with A/B branches only under Modes 0 and 1. Existing
+completed outputs and recovery state were migrated there, and saved metadata
+references were updated to the new location. Successful Mode 0 artifacts remain
+in Mode 0; later modes reference them and save mode-specific additions
+separately.
 
 ## 3. Migration sequence and safeguards
 

@@ -5,9 +5,9 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.AIHM_Workspace.main_hub import MainHubDialog, SIMULATION_WORKSPACES
-from AIHMapps.Space_Workspace.space_explorer.storage import Workspace
-from AIHMapps.Space_Workspace.space_workspace import SpaceWorkspaceDialog
+from AiHMapps.AIHM_Workspace.main_hub import MainHubDialog, SIMULATION_WORKSPACES
+from AiHMapps.Space_Workspace.space_explorer.storage import Workspace
+from AiHMapps.Space_Workspace.space_workspace import SpaceWorkspaceDialog
 
 
 def test_space_workspace_exposes_three_modes(qt_app, tmp_path):

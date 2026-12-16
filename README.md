@@ -9,19 +9,20 @@ The applications have separate owners, tests, and runtime data.
 | Folder | Purpose | Entry point |
 |---|---|---|
 | `AIHM_Workspace/` | Application launcher and navigation | `main.py` |
-| `AIHuMo_Pipeline/` | Human movement processing, annotation, alignment, and analysis | `main.py` |
+| `AiHuMoPipeline/` | Human movement processing, annotation, alignment, and analysis | `main.py` |
 | `Justice_Dance/` | Justice Dance application | `main.py` |
 | `Cognitive_Games/` | Math, spelling, and cognitive learning games | `main.py` |
 | `Space_Workspace/` | Space Explorer and simulation | `main.py` |
 | `Historical_Map/` | Historical map and atlas | `main.py` |
-| `Vide_Code/` | Codebase learning, templates, parsers, and reconstruction exercises | package modules |
+| `Vide_Code/` | Codebase learning, templates, parsers, and reconstruction exercises | `main.py` |
 | `shared/` | Shared preferences, paths, styles, and contracts | imported by app packages |
 | `MainWebApp/` | Responsive web annotation studio | see its README and package scripts |
 
 The desktop Hub opens each application from its own folder. Applications may
 use `shared/` and published data contracts; they must not import another
 application's private implementation. See [INTEGRATION_MAP.md](INTEGRATION_MAP.md)
-for launch and data flow, and [MIGRATION_MAP.md](MIGRATION_MAP.md) for the
+for launch and data flow, [APPLICATION_MAP.md](APPLICATION_MAP.md) for the
+living purpose-to-source map, and [MIGRATION_MAP.md](MIGRATION_MAP.md) for the
 legacy retirement sequence.
 
 ## Run the desktop applications
@@ -31,8 +32,17 @@ From this folder:
 
 ```powershell
 python AIHM_Workspace/main.py
-python AIHuMo_Pipeline/main.py
+python AiHuMoPipeline/main.py
+python Justice_Dance/main.py
+python Cognitive_Games/main.py
+python Space_Workspace/main.py
+python Historical_Map/main.py
+python Vide_Code/main.py
 ```
+
+Running `python main.py` from this folder is the convenience entry point for
+AIHM Workspace. The repository `.vscode/launch.json` also exposes each desktop
+application as a separate VS Code launch target.
 
 The AIHuMo Pipeline uses its `requirements.txt` and rulebook. Other application
 dependencies are documented in their folder. The pipeline's shared processed
@@ -43,7 +53,7 @@ excluded from source control.
 
 ```powershell
 python -m pytest AIHM_Workspace/tests Cognitive_Games/tests Historical_Map/tests Space_Workspace/tests Vide_Code/tests
-python -m pytest AIHuMo_Pipeline/tests
+python -m pytest AiHuMoPipeline/tests
 ```
 
 See the application README files for focused setup, packaging, and testing

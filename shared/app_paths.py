@@ -28,23 +28,19 @@ def user_data_dir() -> Path:
 
 
 def default_processed_root() -> Path:
-    """Return the active processed-data root without splitting existing work.
+    """Return the canonical AIHuMo Pipeline data root.
 
-    The old project-relative directory remains the established data location
-    during source retirement. Prefer it when present so the canonical app
-    continues to discover completed and recoverable work. Fresh installations
-    use the per-user data directory.
+    Existing installations are migrated into the pipeline-owned data folder;
+    fresh installations use the per-user writable location.
     """
     if os.environ.get("AIHUMO_USER_DATA_DIR", "").strip():
-        return user_data_dir() / "data" / "processed"
+        return user_data_dir() / "data"
     workspaceRoot = Path(__file__).resolve().parents[1]
-    legacyProcessedRoot = workspaceRoot.parent / "AiHuMo_apps" / "mainApp" / "data" / "processed"
-    canonicalProcessedRoot = workspaceRoot / "AIHuMo_Pipeline" / "data" / "processed"
-    if canonicalProcessedRoot.is_dir():
+    repositoryRoot = workspaceRoot.parent
+    canonicalProcessedRoot = workspaceRoot / "AiHuMoPipeline" / "data"
+    if canonicalProcessedRoot.is_dir() or workspaceRoot.exists():
         return canonicalProcessedRoot
-    if legacyProcessedRoot.is_dir():
-        return legacyProcessedRoot
-    return user_data_dir() / "data" / "processed"
+    return user_data_dir() / "data"
 
 
 def installer_bootstrap_path(state_dir: Path | None = None) -> Path:

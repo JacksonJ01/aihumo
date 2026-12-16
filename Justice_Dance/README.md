@@ -5,7 +5,7 @@ AIHuMo processed feature files and adds rhythm, dance, and partner-sync
 challenges without running pose detection again.
 
 The game window and its active game catalog live in this folder. The reusable
-feature-processing and game-scoring backend remains in `AIHuMo_Pipeline/src`.
+feature-processing and game-scoring backend remains in `AiHuMoPipeline/src`.
 Only Justice Dance is currently registered as a movement game.
 
 ## Start

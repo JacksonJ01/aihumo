@@ -5,7 +5,7 @@ import pytest
 
 AppsRoot = Path(__file__).resolve().parents[2]
 WorkspaceRoot = AppsRoot.parent
-PipelineSrc = AppsRoot / "AIHuMo_Pipeline" / "src"
+PipelineSrc = AppsRoot / "AiHuMoPipeline" / "src"
 for candidate in (WorkspaceRoot, PipelineSrc):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))

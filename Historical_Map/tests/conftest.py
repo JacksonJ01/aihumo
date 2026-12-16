@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 WorkspaceRoot = Path(__file__).resolve().parents[3]
-PipelineSrc = WorkspaceRoot / "AIHMapps" / "AIHuMo_Pipeline" / "src"
+PipelineSrc = WorkspaceRoot / "AiHMapps" / "AiHuMoPipeline" / "src"
 for candidate in (WorkspaceRoot, PipelineSrc):
     if candidate.is_dir() and str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))

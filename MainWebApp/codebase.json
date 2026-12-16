@@ -43,7 +43,6 @@
         "lib/utils.ts",
         "lib/workout-detections.ts",
         "lib/workout-taxonomy.ts",
-        "next-env.d.ts",
         "proxy.ts",
         "scripts/predict_workout_exercise.py"
       ]

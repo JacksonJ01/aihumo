@@ -84,7 +84,8 @@
       "description": "Unit, integration, end-to-end, performance, fixture, and test-support files.",
       "files": [
         "tests/conftest.py",
-        "tests/test_app_guides.py"
+        "tests/test_app_guides.py",
+        "tests/testStandaloneLaunchers.py"
       ]
     },
     "documentation": {

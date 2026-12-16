@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from AIHMapps.shared.app_paths import user_data_dir
+from AiHMapps.shared.app_paths import user_data_dir
 from .space_explorer.storage import Workspace
 from .space_explorer.ui import FitsPanel, SpaceVisualizationPage
 from .space_simulation_widget import SpaceSimulationWidget

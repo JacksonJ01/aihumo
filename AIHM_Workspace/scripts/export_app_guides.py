@@ -6,12 +6,12 @@ import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 APPS_ROOT = Path(__file__).resolve().parents[3]
-for candidate in (APPS_ROOT, APPS_ROOT / "AIHMapps" / "AIHuMo_Pipeline" / "src"):
+for candidate in (APPS_ROOT, APPS_ROOT / "AiHMapps" / "AiHuMoPipeline" / "src"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from AIHMapps.AIHM_Workspace.app_guides import guides_markdown
-from AIHMapps.AIHM_Workspace.main_hub import hub_apps
+from AiHMapps.AIHM_Workspace.app_guides import guides_markdown
+from AiHMapps.AIHM_Workspace.main_hub import hub_apps
 
 
 def main() -> int:

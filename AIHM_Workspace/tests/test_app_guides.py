@@ -9,9 +9,9 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.AIHM_Workspace.app_guides import APP_GUIDES, guides_markdown
-from AIHMapps.AIHM_Workspace.main_hub import MainHubDialog, hub_apps
-from AIHMapps.shared.preferences import PreferenceStore
+from AiHMapps.AIHM_Workspace.app_guides import APP_GUIDES, guides_markdown
+from AiHMapps.AIHM_Workspace.main_hub import MainHubDialog, hub_apps
+from AiHMapps.shared.preferences import PreferenceStore
 
 
 def test_every_hub_app_has_a_complete_guide():

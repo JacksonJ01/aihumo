@@ -31,9 +31,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from AIHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
-from AIHMapps.shared.subapp_style import subapp_stylesheet
-from AIHMapps.shared.app_paths import user_data_dir
+from AiHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
+from AiHMapps.shared.subapp_style import subapp_stylesheet
+from AiHMapps.shared.app_paths import user_data_dir
 
 
 WORD_RE = re.compile(r"^[A-Za-z]+(?:'[A-Za-z]+)?$")

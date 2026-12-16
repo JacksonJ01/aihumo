@@ -5,7 +5,7 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.Historical_Map.historical_atlas import (
+from AiHMapps.Historical_Map.historical_atlas import (
     HistoricalAtlasDialog,
     HistoricalImportEngine,
     HistoricalSQLiteStore,

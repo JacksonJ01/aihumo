@@ -5,9 +5,9 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.Vide_Code.codebaseStudy import StudyStore, load_codebase_manifest, scan_python_codebase
-from AIHMapps.Vide_Code.videCodeReconstruction import create_reconstruction_task, evaluate_reconstruction
-from AIHMapps.Vide_Code.codebaseCatalog import enrich_manifest
+from AiHMapps.Vide_Code.codebaseStudy import StudyStore, load_codebase_manifest, scan_python_codebase
+from AiHMapps.Vide_Code.videCodeReconstruction import create_reconstruction_task, evaluate_reconstruction
+from AiHMapps.Vide_Code.codebaseCatalog import enrich_manifest
 
 
 def test_scan_indexes_symbols_syntax_and_search(tmp_path):

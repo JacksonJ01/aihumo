@@ -19,20 +19,20 @@ from PyQt6.QtWidgets import (
 )
 
 from aihumo.storage import load_json, save_json_atomic
-from AIHMapps.Cognitive_Games.cognitive_games import CognitiveGameDialog
+from AiHMapps.Cognitive_Games.cognitive_games import CognitiveGameDialog
 from .app_guides import guide_for
 from .how_to_dialog import HowToDialog
-from AIHMapps.Justice_Dance.movementGames import MovementGameDialog, load_game_definitions
-from AIHMapps.Vide_Code.vibeCodeDialog import VibeCodeDialog
-from AIHMapps.shared.preferences import DesktopPreferences, HUB_BACKGROUND_DIR, PreferenceStore, PreferencesDialog
-from AIHMapps.shared.app_paths import user_data_dir
+from AiHMapps.Justice_Dance.movementGames import MovementGameDialog, load_game_definitions
+from AiHMapps.Vide_Code.vibeCodeDialog import VibeCodeDialog
+from AiHMapps.shared.preferences import DesktopPreferences, HUB_BACKGROUND_DIR, PreferenceStore, PreferencesDialog
+from AiHMapps.shared.app_paths import user_data_dir
 from .hub_about import HubAboutDialog, about_section_for_app
-from AIHMapps.shared.subapp_style import contrast_text
+from AiHMapps.shared.subapp_style import contrast_text
 _APPS_ROOT = Path(__file__).resolve().parents[2]
 if str(_APPS_ROOT) not in sys.path:
     sys.path.insert(0, str(_APPS_ROOT))
-from AIHMapps.Space_Workspace.space_workspace import SpaceWorkspaceDialog
-from AIHMapps.Historical_Map.historical_atlas import HistoricalAtlasDialog
+from AiHMapps.Space_Workspace.space_workspace import SpaceWorkspaceDialog
+from AiHMapps.Historical_Map.historical_atlas import HistoricalAtlasDialog
 
 HUB_CARD_DIR = Path(__file__).resolve().parent / "assets" / "hub_cards_v2"
 HUB_PROFESSIONAL_CARD_DIR = Path(__file__).resolve().parent / "assets" / "hub_cards_professional"
@@ -1577,8 +1577,8 @@ class MainHubDialog(QDialog):
         if self._open_pipeline_callback is not None:
             self._open_pipeline_callback()
             return
-        from AIHMapps.AIHuMo_Pipeline.app.AIHuMoDataStudio import HomeWindow
-        from AIHMapps.shared.app_paths import default_processed_root
+        from AiHMapps.AiHuMoPipeline.app.AIHuMoDataStudio import HomeWindow
+        from AiHMapps.shared.app_paths import default_processed_root
 
         configuredOutput = self.preferences.values.default_output_directory.strip()
         processedRoot = Path(configuredOutput).expanduser() if configuredOutput else default_processed_root()

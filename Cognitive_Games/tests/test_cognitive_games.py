@@ -1,6 +1,6 @@
-from AIHMapps.Cognitive_Games.cognitive_games import MathGameDialog, SpellingBeeDialog, WordEntry, load_dictionary
-from AIHMapps.AIHM_Workspace.main_hub import MainHubDialog
-from AIHMapps.shared.preferences import DesktopPreferences, PreferenceStore
+from AiHMapps.Cognitive_Games.cognitive_games import MathGameDialog, SpellingBeeDialog, WordEntry, load_dictionary
+from AiHMapps.AIHM_Workspace.main_hub import MainHubDialog
+from AiHMapps.shared.preferences import DesktopPreferences, PreferenceStore
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QDialog
@@ -33,7 +33,7 @@ def test_cognitive_games_share_settings_and_refresh_theme(qt_app, tmp_path, monk
         assert dialog.settings_button.isEnabled()
         assert "#f5f7fb" in dialog.styleSheet()
         store.save(DesktopPreferences(theme="Dark", setup_completed=True))
-        monkeypatch.setattr("AIHMapps.Cognitive_Games.cognitive_games.PreferencesDialog.exec", lambda _self: QDialog.DialogCode.Accepted)
+        monkeypatch.setattr("AiHMapps.Cognitive_Games.cognitive_games.PreferencesDialog.exec", lambda _self: QDialog.DialogCode.Accepted)
         dialog.open_settings()
         assert dialog.preferences.theme == "Dark"
         assert "#091426" in dialog.styleSheet()
@@ -159,7 +159,7 @@ def test_math_challenge_generates_all_operations_and_scores_answer(qt_app):
 
 
 def test_cognitive_game_buttons_and_enter_workflow_are_safe(qt_app, monkeypatch):
-    monkeypatch.setattr("AIHMapps.Cognitive_Games.cognitive_games.QFileDialog.getOpenFileName", lambda *args: ("", ""))
+    monkeypatch.setattr("AiHMapps.Cognitive_Games.cognitive_games.QFileDialog.getOpenFileName", lambda *args: ("", ""))
 
     spelling = SpellingBeeDialog()
     try:

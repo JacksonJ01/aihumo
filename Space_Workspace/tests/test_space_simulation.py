@@ -6,13 +6,13 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.Space_Workspace.space_simulation import (
+from AiHMapps.Space_Workspace.space_simulation import (
     EARTH_RADIUS,
     OrbitalSandbox,
     SpacecraftConfig,
     circular_velocity_m_s,
 )
-from AIHMapps.Space_Workspace.space_simulation_widget import SpaceSimulationWidget
+from AiHMapps.Space_Workspace.space_simulation_widget import SpaceSimulationWidget
 
 
 def test_circular_velocity_is_in_low_earth_orbit_range():

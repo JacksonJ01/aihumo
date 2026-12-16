@@ -1,15 +1,13 @@
-"""Canonical, collision-safe output paths for the AIM desktop workflows.
+"""Canonical, collision-safe output paths for AIHuMo Pipeline workflows.
 
-Mode output is grouped by the numeric mode and then by its workflow variant:
-``Mode0/A``, ``Mode0/B``, ``Mode1/A`` and so on.  Older releases used flat
-names such as ``Mode0A``.  Readers can still resolve those legacy branches,
-but all new paths use the grouped layout.
+Mode 0 and Mode 1 have workflow variants under ``A`` and ``B``. Modes 2–5
+have one direct folder. Older releases used additional variant folders and
+flat names; readers can still resolve those legacy branches.
 """
 from __future__ import annotations
 
 from pathlib import Path
 import re
-import shutil
 
 
 MODE_FOLDERS = {
@@ -17,16 +15,18 @@ MODE_FOLDERS = {
     "0B": "Mode0/B",
     "1A": "Mode1/A",
     "1B": "Mode1/B",
-    "2A": "Mode2/A",
-    "2B": "Mode2/B",
+    "2A": "Mode2",
+    "2B": "Mode2",
     "3": "Mode3",
-    "4A": "Mode4/A",
-    "4B": "Mode4/B",
-    "5A": "Mode5/A",
-    "5B": "Mode5/B",
+    "4A": "Mode4",
+    "4B": "Mode4",
+    "5A": "Mode5",
+    "5B": "Mode5",
 }
 LEGACY_MODE_FOLDERS = {
-    code: value.replace("/", "") for code, value in MODE_FOLDERS.items()
+    "0A": "Mode0A", "0B": "Mode0B", "1A": "Mode1A", "1B": "Mode1B",
+    "2A": "Mode2A", "2B": "Mode2B", "3": "Mode3",
+    "4A": "Mode4A", "4B": "Mode4B", "5A": "Mode5A", "5B": "Mode5B",
 }
 MODE_GROUPS = {str(mode): f"Mode{mode}" for mode in range(6)}
 
@@ -50,7 +50,7 @@ def mode_output_root(base: str | Path, mode: str) -> Path:
     code = _normalise_mode(mode)
     root = Path(base).expanduser()
     group = MODE_GROUPS[code[0]]
-    variant = code[1:] if len(code) > 1 else ""
+    variant = code[1:] if code[0] in {"0", "1"} else ""
     canonical = Path(group) / variant if variant else Path(group)
 
     name = root.name.casefold()
@@ -186,50 +186,33 @@ def session_output_dir(base: str | Path, mode: str, participant_id: object | Non
     return root / next_session_id(root)
 
 
-def promote_completed_output(output_dir: str | Path, *, recovery_mode: str = "0A",
-                             completed_mode: str = "1A") -> Path:
-    """Move one successfully completed recording from recovery to canonical output.
+def retainCompletedOutput(outputDir: str | Path) -> Path:
+    """Validate and retain a completed Mode 0 recording in its original branch.
 
-    ``output_dir`` is expected to be ``.../Mode0/A/<participant>/<session>/<video>``
-    (or the legacy equivalent).  The participant, session, and video names are
-    preserved exactly.  A completed recording must never remain the primary
-    copy under Mode 0; interrupted jobs are the only contents that belong there.
+    Mode 0 owns source processing, landmarks, features, skeleton video, quality
+    reports, and processing metadata. Later modes reference those artifacts and
+    write their own additional data beneath their respective mode branches.
     """
-    source = Path(output_dir).expanduser()
+    source = Path(outputDir).expanduser()
     if not source.is_dir():
-        raise FileNotFoundError(f"Completed output directory does not exist: {source}")
+        raise FileNotFoundError(f"Completed Mode 0 output does not exist: {source}")
 
-    recovery_branch = next(
-        (parent for parent in (source, *source.parents)
-         if is_mode_output_root(parent, recovery_mode)),
+    modeBranch = next(
+        (
+            parent
+            for parent in (source, *source.parents)
+            if (
+                (parent.name.casefold() in {"a", "b"} and parent.parent.name.casefold() == "mode0")
+                or parent.name.casefold() in {"mode0a", "mode0b"}
+            )
+        ),
         None,
     )
-    if recovery_branch is None:
-        raise ValueError(f"Output is not inside the configured recovery branch: {source}")
-    relative = source.relative_to(recovery_branch)
-    processed_root = recovery_branch.parent.parent
-    destination = mode_output_root(processed_root, completed_mode) / relative
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        # Mode 1 may already contain annotation/alignment artifacts for the
-        # same recording. Merge only non-conflicting recovery artifacts; never
-        # overwrite an existing canonical file.
-        for item in source.iterdir():
-            target = destination / item.name
-            if target.exists():
-                if item.is_dir() and target.is_dir():
-                    for child in item.rglob("*"):
-                        relative_child = child.relative_to(item)
-                        child_target = target / relative_child
-                        if child_target.exists():
-                            raise FileExistsError(f"Canonical output already exists: {child_target}")
-                    shutil.copytree(item, target, dirs_exist_ok=True)
-                    shutil.rmtree(item)
-                else:
-                    raise FileExistsError(f"Canonical output already exists: {target}")
-            else:
-                shutil.move(str(item), str(target))
-        source.rmdir()
-    else:
-        shutil.move(str(source), str(destination))
-    return destination
+    if modeBranch is None:
+        raise ValueError(f"Completed output is not inside a Mode 0 branch: {source}")
+    return source
+
+
+def promote_completed_output(output_dir: str | Path, **compatibilityOptions) -> Path:
+    """Compatibility alias that now retains Mode 0 output instead of moving it."""
+    return retainCompletedOutput(output_dir)

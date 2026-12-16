@@ -5,8 +5,8 @@ AppsRoot = Path(__file__).resolve().parents[2]
 if str(AppsRoot) not in sys.path:
     sys.path.insert(0, str(AppsRoot))
 
-from AIHMapps.Vide_Code.projectVibes import ProjectVibeStore
-from AIHMapps.Vide_Code.videCodeParsers import detect_language, parse_file
+from AiHMapps.Vide_Code.projectVibes import ProjectVibeStore
+from AiHMapps.Vide_Code.videCodeParsers import detect_language, parse_file
 
 
 def test_parser_registry_detects_common_languages(tmp_path):

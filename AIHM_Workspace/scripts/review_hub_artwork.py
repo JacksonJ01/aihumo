@@ -5,12 +5,12 @@ from pathlib import Path
 import sys
 
 APPS_ROOT = Path(__file__).resolve().parents[3]
-for candidate in (APPS_ROOT, APPS_ROOT / "AIHMapps" / "AIHuMo_Pipeline" / "src"):
+for candidate in (APPS_ROOT, APPS_ROOT / "AiHMapps" / "AiHuMoPipeline" / "src"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from AIHMapps.AIHM_Workspace.hub_artwork import ARTWORK_REVIEW_CRITERIA, review_artwork_set
-from AIHMapps.AIHM_Workspace.main_hub import HUB_CARD_DIR, HUB_PROFESSIONAL_CARD_DIR, hub_apps
+from AiHMapps.AIHM_Workspace.hub_artwork import ARTWORK_REVIEW_CRITERIA, review_artwork_set
+from AiHMapps.AIHM_Workspace.main_hub import HUB_CARD_DIR, HUB_PROFESSIONAL_CARD_DIR, hub_apps
 
 
 def main() -> int:

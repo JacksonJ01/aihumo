@@ -1,3 +1,3 @@
 """Compatibility re-export from the canonical shared module."""
-from AIHMapps.shared.app_paths import *
+from AiHMapps.shared.app_paths import *
 

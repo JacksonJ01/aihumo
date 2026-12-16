@@ -6,11 +6,15 @@
     "root": ".",
     "learning_tool": "Vide Code"
   },
-  "entry_points": [],
+  "entry_points": [
+    "main.py"
+  ],
   "categories": {
     "entry_points": {
       "description": "Files that launch, configure, or orchestrate the application.",
-      "files": []
+      "files": [
+        "main.py"
+      ]
     },
     "core_domain": {
       "description": "The primary business, scientific, creative, or game logic that gives the project its purpose.",

@@ -53,7 +53,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from AIHMapps.shared.app_paths import user_data_dir
+from AiHMapps.shared.app_paths import user_data_dir
 
 
 GIB = 1024**3

@@ -48,11 +48,12 @@ def application_icon() -> QIcon:
 class StartupLogoWindow(QMainWindow):
     """A real startup window that keeps the not-yet-visible Hub out of view."""
 
-    def __init__(self, artwork: QPixmap):
+    def __init__(self, artwork: QPixmap, *, titleText: str = STARTUP_TITLE,
+                 messageText: str = STARTUP_MESSAGE):
         super().__init__()
         self._artwork = artwork
         self.setObjectName("aihumoStartupSplash")
-        self.setWindowTitle(f"{STARTUP_TITLE} — Loading")
+        self.setWindowTitle(f"{titleText} — Loading")
         self.setWindowIcon(application_icon())
         self.setMinimumSize(720, 540)
         self.resize(1100, 760)
@@ -70,11 +71,11 @@ class StartupLogoWindow(QMainWindow):
         artwork_label.setPixmap(artwork)
         layout.addWidget(artwork_label, 0, Qt.AlignmentFlag.AlignCenter)
 
-        title = QLabel(STARTUP_TITLE)
+        title = QLabel(titleText)
         title.setObjectName("startupTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
-        message = QLabel(STARTUP_MESSAGE)
+        message = QLabel(messageText)
         message.setObjectName("startupMessage")
         message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(message)
@@ -95,8 +96,8 @@ class StartupLogoWindow(QMainWindow):
             "QProgressBar { border: 0; border-radius: 3px; background: #1b3452; }"
             "QProgressBar::chunk { border-radius: 3px; background: #35c9d8; }"
         )
-        self.setProperty("startupTitle", STARTUP_TITLE)
-        self.setProperty("startupMessage", STARTUP_MESSAGE)
+        self.setProperty("startupTitle", titleText)
+        self.setProperty("startupMessage", messageText)
 
     def pixmap(self) -> QPixmap:
         """Retain the old splash inspection API for packaging checks."""
@@ -108,7 +109,8 @@ class StartupLogoWindow(QMainWindow):
         self.close()
 
 
-def create_startup_splash(size: int = 500) -> StartupLogoWindow | None:
+def create_startup_splash(size: int = 500, *, titleText: str = STARTUP_TITLE,
+                          messageText: str = STARTUP_MESSAGE) -> StartupLogoWindow | None:
     """Create the logo inside a normal window instead of a floating overlay."""
     source = QPixmap(str(APP_SPLASH_PNG))
     if source.isNull():
@@ -120,4 +122,4 @@ def create_startup_splash(size: int = 500) -> StartupLogoWindow | None:
         Qt.TransformationMode.SmoothTransformation,
     )
 
-    return StartupLogoWindow(canvas)
+    return StartupLogoWindow(canvas, titleText=titleText, messageText=messageText)

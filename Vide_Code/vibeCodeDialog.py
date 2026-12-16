@@ -12,12 +12,12 @@ from PyQt6.QtWidgets import (
     QHeaderView, QAbstractItemView, QVBoxLayout, QWidget,
 )
 
-from AIHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
-from AIHMapps.shared.subapp_style import subapp_stylesheet
-from AIHMapps.shared.app_paths import user_data_dir
-from AIHMapps.Vide_Code.codebaseStudy import StudyStore, load_codebase_manifest, scan_python_codebase
-from AIHMapps.Vide_Code.videCodeReconstruction import AttemptStore, create_reconstruction_task
-from AIHMapps.Vide_Code.projectVibes import ProjectVibeStore
+from AiHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
+from AiHMapps.shared.subapp_style import subapp_stylesheet
+from AiHMapps.shared.app_paths import user_data_dir
+from AiHMapps.Vide_Code.codebaseStudy import StudyStore, load_codebase_manifest, scan_python_codebase
+from AiHMapps.Vide_Code.videCodeReconstruction import AttemptStore, create_reconstruction_task
+from AiHMapps.Vide_Code.projectVibes import ProjectVibeStore
 
 
 class LearningDialog(QDialog):

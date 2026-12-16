@@ -28,8 +28,8 @@ from aihumo.game_engine import (
     load_game_definitions as load_backend_game_definitions,
 )
 from aihumo.storage import save_json_atomic
-from AIHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
-from AIHMapps.shared.subapp_style import subapp_stylesheet
+from AiHMapps.shared.preferences import DesktopPreferences, PreferenceStore, PreferencesDialog
+from AiHMapps.shared.subapp_style import subapp_stylesheet
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
