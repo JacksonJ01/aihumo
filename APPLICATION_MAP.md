@@ -135,6 +135,8 @@ authoritative; Mode 0 suggestions are accepted, edited, or rejected explicitly.
   graph navigation.
 - `src/aihumo/annotations.py`, `alignment.py`, `reps.py`, and `rep_detection.py`
   provide annotation, timing, and repetition logic.
+- `src/aihumo/trainingTimeline.py` exports native frame IDs and aligned times
+  without modifying source recordings. Verified by `tests/testTrainingTimeline.py`.
 
 ### Mode 2 — Interactive Graph Viewer
 
@@ -165,6 +167,9 @@ model research.
 - `src/aihumo/movement_encoding.py`, `exercise_mapping.py`,
   `exercise_library.py`, and `dataset_builder.py` create and organize versioned
   numerical representations.
+- Experimental `src/aihumo/movementMatch.py` compares reviewed reps with bounded
+  time warping; `motionTravel.py` measures angular travel. Covered by
+  `tests/testMovementMatch.py` and `tests/testMotionTravel.py`.
 
 ### Mode 5 — Record & Analyze and Run Model
 
