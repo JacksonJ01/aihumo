@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import StudioCapture from "@/components/pose/studio-capture";
+import StudioGraph from "@/components/pose/studio-graph";
+import StudioPoseView from "@/components/pose/studio-pose-view";
+import StudioStorage from "@/components/pose/studio-storage";
+import { rowTimeSeconds } from "@/lib/studio-timing";
+import { compareIntervals, hierarchyWarnings } from "@/lib/studio-hierarchy";
 import {
   ChevronLeft,
   ChevronRight,
@@ -38,7 +44,6 @@ const JOINTS = [
 const ISSUE_TYPES = ["N/A", "Tracking quality", "Alignment", "Range of motion", "Tempo", "Stability", "Equipment", "Camera", "Other"];
 const ISSUE_CATEGORIES = ["N/A", "Occlusion", "Low confidence", "Joint misalignment", "Excessive speed", "Insufficient range", "Compensation", "Setup", "Transition", "Other"];
 const NUMBER_OPTIONS = ["N/A", ...Array.from({ length: 30 }, (_, index) => String(index + 1))];
-const LAYER_ORDER = { activity: 0, set: 1, repetition: 2, phase: 3, form: 4, other: 5 } as const;
 const LAYER_LABELS = {
   activity: "Activity Interval",
   set: "Set Interval",
@@ -190,7 +195,11 @@ const inputClass = "w-full rounded-2xl border border-black/10 bg-background/70 p
 export default function AnnotationStudio() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoUrlRef = useRef<string | null>(null);
+  const captureDurationRef = useRef(0);
+  const [showCapture, setShowCapture] = useState(false);
+  const [graphLayout, setGraphLayout] = useState<"2d" | "3d" | "both">("both");
   const [videoName, setVideoName] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [fps, setFps] = useState(30);
   const [frameCount, setFrameCount] = useState(0);
   const [durationS, setDurationS] = useState(0);
@@ -209,13 +218,14 @@ export default function AnnotationStudio() {
   const [form, setForm] = useState<EditorForm>(EMPTY_FORM);
 
   const sortedAnnotations = useMemo(
-    () => [...annotations].sort((left, right) => left.startFrame - right.startFrame || LAYER_ORDER[left.layer] - LAYER_ORDER[right.layer] || left.endFrameExclusive - right.endFrameExclusive),
+    () => [...annotations].sort(compareIntervals),
     [annotations],
   );
+  const annotationWarnings = useMemo(() => hierarchyWarnings(annotations), [annotations]);
 
   const frameRowsByFrame = useMemo(() => new Map(frameRows.map((row, index) => [toFrame(row.frameIndex ?? row.frame_id ?? index), row])), [frameRows]);
   const timeSortedRows = useMemo(
-    () => [...frameRows].sort((left, right) => readNumber(left.timeElapsedS ?? left.timestampS ?? left.timestamp_s) - readNumber(right.timeElapsedS ?? right.timestampS ?? right.timestamp_s)),
+    () => [...frameRows].sort((left, right) => rowTimeSeconds(left, 0) - rowTimeSeconds(right, 0)),
     [frameRows],
   );
   const visibleAnnotations = useMemo(() => {
@@ -244,7 +254,7 @@ export default function AnnotationStudio() {
 
   const frameTime = useCallback((frame: number) => {
     const row = frameRowsByFrame.get(toFrame(frame));
-    if (row) return readNumber(row.timeElapsedS ?? row.timestampS ?? row.timestamp_s, frame / fps);
+    if (row) return rowTimeSeconds(row, frame / fps);
     return frame / fps;
   }, [fps, frameRowsByFrame]);
 
@@ -302,7 +312,7 @@ export default function AnnotationStudio() {
       return;
     }
     const start = rangeStart ?? currentFrame;
-    const end = form.boundary === "single_frame" ? start + 1 : Math.max(start + 1, currentFrame + 1);
+    const end = form.layer === "form" && form.boundary === "single_frame" ? start + 1 : Math.max(start + 1, currentFrame + 1);
     const existing = selectedId ? annotations.find((item) => item.annotationId === selectedId) : undefined;
     const annotation: Annotation = {
       ...(existing || {
@@ -311,6 +321,7 @@ export default function AnnotationStudio() {
         annotationVersion: "web.v1",
       }),
       ...form,
+      boundary: form.layer === "form" ? form.boundary : "frame_interval",
       startFrame: Math.min(start, end - 1),
       endFrameExclusive: end,
       startTimeS: frameTime(Math.min(start, end - 1)),
@@ -422,6 +433,8 @@ export default function AnnotationStudio() {
 
   const handleVideoFile = useCallback((file?: File) => {
     if (!file) return;
+    setVideoFile(file);
+    captureDurationRef.current = 0;
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     const url = URL.createObjectURL(file);
     videoUrlRef.current = url;
@@ -438,8 +451,28 @@ export default function AnnotationStudio() {
     } catch { /* ignore invalid browser autosaves */ }
   }, [importPayload]);
 
+  const importStored = useCallback((file: File, payload: unknown) => {
+    if ((videoName || annotations.length) && !window.confirm("Replace the current studio session? Export your current annotations first if needed.")) return;
+    handleVideoFile(file);
+    importPayload(payload, "private storage");
+  }, [annotations.length, handleVideoFile, importPayload, videoName]);
+
+  const importCapture = useCallback((capture: { file: File; rows: Record<string, unknown>[]; duration: number }) => {
+    if ((videoName || annotations.length) && !window.confirm("Replace the current studio session? Export your current annotations first if needed.")) return;
+    handleVideoFile(capture.file);
+    captureDurationRef.current = capture.duration;
+    importPayload({
+      recording: { videoName: capture.file.name, durationS: capture.duration, source: "browser-camera", timing: "monotonic pose samples; approximate video alignment" },
+      frames: capture.rows,
+      annotations: [],
+      fps: 30,
+    }, "camera recording");
+    setShowCapture(false);
+  }, [annotations.length, handleVideoFile, importPayload, videoName]);
+
   const handleMetadata = useCallback(() => {
-    const duration = Number(videoRef.current?.duration) || 0;
+    const mediaDuration = Number(videoRef.current?.duration);
+    const duration = Number.isFinite(mediaDuration) && mediaDuration > 0 ? mediaDuration : captureDurationRef.current;
     setDurationS(duration);
     const highestFrame = frameRows.reduce((highest, row, index) => Math.max(highest, toFrame(row.frameIndex ?? row.frame_id ?? index)), -1);
     setFrameCount(highestFrame >= 0 ? highestFrame + 1 : Math.max(1, Math.ceil(duration * fps)));
@@ -455,12 +488,12 @@ export default function AnnotationStudio() {
       let high = timeSortedRows.length - 1;
       while (low < high) {
         const middle = Math.floor((low + high) / 2);
-        if (readNumber(timeSortedRows[middle].timeElapsedS ?? timeSortedRows[middle].timestampS ?? timeSortedRows[middle].timestamp_s) < time) low = middle + 1;
+        if (rowTimeSeconds(timeSortedRows[middle], middle / fps) < time) low = middle + 1;
         else high = middle;
       }
       const before = timeSortedRows[Math.max(0, low - 1)];
       const after = timeSortedRows[low];
-      const nearest = before && Math.abs(readNumber(before.timeElapsedS ?? before.timestampS ?? before.timestamp_s) - time) <= Math.abs(readNumber(after.timeElapsedS ?? after.timestampS ?? after.timestamp_s) - time) ? before : after;
+      const nearest = before && Math.abs(rowTimeSeconds(before, Math.max(0, low - 1) / fps) - time) <= Math.abs(rowTimeSeconds(after, low / fps) - time) ? before : after;
       setCurrentFrame(toFrame(nearest.frameIndex ?? nearest.frame_id ?? 0));
     } else {
       setCurrentFrame(Math.max(0, Math.round(time * fps)));
@@ -468,6 +501,8 @@ export default function AnnotationStudio() {
   }, [fps, frameRows.length, timeSortedRows]);
 
   const resetWorkspace = useCallback(() => {
+    captureDurationRef.current = 0;
+    setVideoFile(null);
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     videoUrlRef.current = null;
     if (videoRef.current) { videoRef.current.removeAttribute("src"); videoRef.current.load(); }
@@ -521,6 +556,7 @@ export default function AnnotationStudio() {
             <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">Your video remains local. Optional session and annotation JSON files restore timing, context, and previous labels.</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button type="button" className="button-primary" onClick={() => setShowCapture((value) => !value)}>{showCapture ? "Close camera panel" : "Record workout"}</button>
             <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(false)} disabled={!annotations.length}><Save className="h-4 w-4" /> Save JSON</button>
             <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(true)} disabled={!annotations.length}><Download className="h-4 w-4" /> Export session</button>
             <button type="button" className="button-secondary gap-2" onClick={resetWorkspace}><RotateCcw className="h-4 w-4" /> Reset</button>
@@ -534,6 +570,9 @@ export default function AnnotationStudio() {
         </div>
         <div className="mt-4 rounded-2xl border border-black/10 bg-background/65 px-4 py-3 text-sm text-muted-foreground">{status}</div>
       </section>
+
+      {showCapture && <StudioCapture onImport={importCapture} />}
+      <StudioStorage file={videoFile} payload={exportPayload(true)} onLoad={importStored} />
 
       <section className="grid gap-4 md:grid-cols-4">
         {metric("Frame", frameCount ? `${currentFrame} / ${Math.max(0, frameCount - 1)}` : "—")}
@@ -577,8 +616,8 @@ export default function AnnotationStudio() {
           <p className="mt-3 text-sm leading-6 text-muted-foreground">{LAYER_HINTS[form.layer]}</p>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2"><FieldLabel>Layer</FieldLabel><select className={inputStyle} value={form.layer} onChange={(event) => setField("layer", event.target.value as Layer)}>{Object.entries(LAYER_LABELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label className="grid gap-2"><FieldLabel>Boundary</FieldLabel><select className={inputStyle} value={form.boundary} onChange={(event) => setField("boundary", event.target.value as Boundary)}><option value="frame_interval">Frame interval</option><option value="single_frame">Single frame</option></select></label>
+            <label className="grid gap-2"><FieldLabel>Layer</FieldLabel><select className={inputStyle} value={form.layer} onChange={(event) => { setField("layer", event.target.value as Layer); setField("boundary", "frame_interval"); }} >{Object.entries(LAYER_LABELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <label className="grid gap-2"><FieldLabel>Boundary</FieldLabel><select className={inputStyle} value={form.boundary} onChange={(event) => setField("boundary", event.target.value as Boundary)}><option value="frame_interval">Frame interval</option>{form.layer === "form" && <option value="single_frame">Single frame</option>}</select></label>
             <label className="grid gap-2"><FieldLabel>Activity</FieldLabel><select className={inputStyle} value={effectiveForm.activity} disabled={form.layer === "form"} onChange={(event) => setField("activity", event.target.value)}><option>N/A</option><option>active</option><option>idle</option><option>transition</option></select></label>
             <label className="grid gap-2"><FieldLabel>Movement type</FieldLabel><select className={inputStyle} value={effectiveForm.movementType} disabled={!formRules.movementType} onChange={(event) => { setField("movementType", event.target.value); setField("exercise", "N/A"); }}>{MOVEMENT_TYPES.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label className="grid gap-2"><FieldLabel>Exercise name</FieldLabel><select className={inputStyle} value={effectiveForm.exercise} disabled={!formRules.exercise} onChange={(event) => setField("exercise", event.target.value)}>{(EXERCISES_BY_MOVEMENT[effectiveForm.movementType] || ["N/A"]).map((value) => <option key={value} value={value}>{formatExercise(value)}</option>)}</select></label>
@@ -600,7 +639,27 @@ export default function AnnotationStudio() {
         </div>
       </section>
 
+      <div className="flex flex-wrap items-center gap-2" aria-label="Graph layout">
+        {(["2d", "3d", "both"] as const).map((layout) => <button key={layout} type="button" className={graphLayout === layout ? "button-primary" : "button-secondary"} aria-pressed={graphLayout === layout} onClick={() => setGraphLayout(layout)}>{layout === "both" ? "Both graphs" : layout.toUpperCase()}</button>)}
+      </div>
+      <div className={graphLayout === "both" ? "grid gap-4 xl:grid-cols-2" : "grid gap-4"}>
+      {graphLayout !== "3d" && <StudioGraph rows={frameRows} fps={fps} currentTime={frameTime(currentFrame)} onSeek={(seconds) => {
+        if (frameRows.length) {
+          let best = 0;
+          for (let index = 1; index < timeSortedRows.length; index++) {
+            if (Math.abs(rowTimeSeconds(timeSortedRows[index], index / fps) - seconds) < Math.abs(rowTimeSeconds(timeSortedRows[best], best / fps) - seconds)) best = index;
+          }
+          seekFrame(toFrame(timeSortedRows[best]?.frameIndex ?? timeSortedRows[best]?.frame_id ?? best));
+        } else seekFrame(Math.round(seconds * fps));
+      }} />}
+      {graphLayout !== "2d" && <StudioPoseView row={frameRowsByFrame.get(currentFrame)} />}
+      </div>
+
       <section className="surface-card px-5 py-6 md:px-8">
+        {annotationWarnings.length > 0 && <details className="mb-4 rounded-xl border border-amber-400 p-3">
+          <summary className="cursor-pointer font-semibold">Review {annotationWarnings.length} annotation warnings</summary>
+          <ul className="mt-2 list-disc pl-5 text-sm">{annotationWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        </details>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Temporal annotations</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">Review and edit the timeline.</h2></div><div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 rounded-full border border-black/10 bg-background/70 px-3 py-2 text-sm text-muted-foreground"><Search className="h-4 w-4" /><input className="w-36 bg-transparent text-foreground outline-none placeholder:text-muted-foreground sm:w-52" value={timelineFilter} onChange={(event) => setTimelineFilter(event.target.value)} placeholder="Filter timeline" aria-label="Filter timeline" /></label><span className="text-sm text-muted-foreground">{visibleAnnotations.length} shown</span></div></div>
         <div className="mt-5 max-h-[55vh] overflow-auto rounded-[22px] border border-black/10">
           <table className="min-w-[1240px] w-full border-collapse text-left text-xs">
@@ -613,7 +672,7 @@ export default function AnnotationStudio() {
       </section>
 
       <section className="rounded-[24px] border border-black/10 bg-background/65 px-5 py-5 text-sm leading-7 text-muted-foreground">
-        <strong className="text-foreground">Data note.</strong> This browser workspace preserves the mobile annotation workflow without changing feature Parquet files. MediaPipe processing and canonical Parquet generation remain desktop/server tasks; exported annotations stay separate as the source of truth.
+        <strong className="text-foreground">Data note.</strong> Camera recordings and pose samples stay in this browser until you explicitly save them. Export the session JSON and video separately. Canonical desktop Parquet generation and exact frame alignment are not yet available here.
       </section>
     </div>
   );

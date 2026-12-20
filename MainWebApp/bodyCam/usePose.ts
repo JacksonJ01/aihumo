@@ -74,6 +74,7 @@ export function usePose(
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
   isCameraOn: boolean,
   scriptLoaded: boolean,
+  captureEnabled = true,
 ): PoseTrackerState {
   const poseRef = useRef<PoseInstance | null>(null);
   const lastStableAnglesRef = useRef<JointAngles>({ ...EMPTY_JOINT_ANGLES });
@@ -85,6 +86,8 @@ export function usePose(
   const prevAnglesRef = useRef<JointAngles | null>(null);
   const prevTimestampMsRef = useRef<number | null>(null);
   const prevVelocitiesRef = useRef<JointAngleDynamics | null>(null);
+  const captureEnabledRef = useRef(captureEnabled);
+  captureEnabledRef.current = captureEnabled;
 
   const clearFrameBuffer = useCallback(() => {
     frameBufferRef.current = [];
@@ -348,6 +351,9 @@ export function usePose(
         missedFramesRef.current += 1;
 
         if (missedFramesRef.current >= MAX_MISSED_FRAMES) {
+          prevAnglesRef.current = null;
+          prevTimestampMsRef.current = null;
+          prevVelocitiesRef.current = null;
           setJointAngles({ ...EMPTY_JOINT_ANGLES });
           lastStableAnglesRef.current = { ...EMPTY_JOINT_ANGLES };
           setWorkoutDetections((currentDetections) => {
@@ -415,7 +421,7 @@ export function usePose(
         prevTimestampMsRef.current,
       );
 
-      frameBufferRef.current.push({
+      if (captureEnabledRef.current) frameBufferRef.current.push({
         frameIndex: frameIndexRef.current++,
         timestampMs: nowMs,
         posePresent: hasVisiblePose,
@@ -424,6 +430,7 @@ export function usePose(
         velocities,
         accelerations,
         landmarks: [...landmarks],
+        ...(results.poseWorldLandmarks?.length ? { worldLandmarks: [...results.poseWorldLandmarks] } : {}),
       });
 
       prevAnglesRef.current = { ...nextAngles };

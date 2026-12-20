@@ -16,6 +16,8 @@ export type FrameRecord = {
   accelerations: JointAngleDynamics;    // deg/s², null when velocity was missing
   /** All 33 raw MediaPipe Pose landmarks — present when dataset capture is active. */
   landmarks?: PoseLandmark[];
+  /** MediaPipe estimated world coordinates, when supplied by the tracker. */
+  worldLandmarks?: PoseLandmark[];
 };
 
 // ---------------------------------------------------------------------------
