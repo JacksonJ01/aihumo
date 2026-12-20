@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import StudioCapture from "@/components/pose/studio-capture";
 import StudioGraph from "@/components/pose/studio-graph";
-import StudioPoseView from "@/components/pose/studio-pose-view";
+import StudioPoseView, { StudioSkeletonOverlay } from "@/components/pose/studio-pose-view";
 import StudioStorage from "@/components/pose/studio-storage";
 import { rowTimeSeconds } from "@/lib/studio-timing";
 import { compareIntervals, hierarchyWarnings } from "@/lib/studio-hierarchy";
@@ -200,6 +200,8 @@ export default function AnnotationStudio() {
   const [graphLayout, setGraphLayout] = useState<"2d" | "3d" | "both">("both");
   const [videoName, setVideoName] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [videoSize, setVideoSize] = useState({ width: 0, height: 0 });
   const [fps, setFps] = useState(30);
   const [frameCount, setFrameCount] = useState(0);
   const [durationS, setDurationS] = useState(0);
@@ -434,6 +436,8 @@ export default function AnnotationStudio() {
   const handleVideoFile = useCallback((file?: File) => {
     if (!file) return;
     setVideoFile(file);
+    setFrameRows([]); setAnnotations([]); setSessionMetadata({}); setFrameCount(0);
+    setCurrentFrame(0); setDurationS(0); resetForm();
     captureDurationRef.current = 0;
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     const url = URL.createObjectURL(file);
@@ -449,7 +453,7 @@ export default function AnnotationStudio() {
       const autosave = localStorage.getItem(`aihumo:web-annotation:${file.name}`);
       if (autosave) importPayload(JSON.parse(autosave), "browser autosave");
     } catch { /* ignore invalid browser autosaves */ }
-  }, [importPayload]);
+  }, [importPayload, resetForm]);
 
   const importStored = useCallback((file: File, payload: unknown) => {
     if ((videoName || annotations.length) && !window.confirm("Replace the current studio session? Export your current annotations first if needed.")) return;
@@ -471,6 +475,7 @@ export default function AnnotationStudio() {
   }, [annotations.length, handleVideoFile, importPayload, videoName]);
 
   const handleMetadata = useCallback(() => {
+    setVideoSize({ width: videoRef.current?.videoWidth || 0, height: videoRef.current?.videoHeight || 0 });
     const mediaDuration = Number(videoRef.current?.duration);
     const duration = Number.isFinite(mediaDuration) && mediaDuration > 0 ? mediaDuration : captureDurationRef.current;
     setDurationS(duration);
@@ -558,7 +563,7 @@ export default function AnnotationStudio() {
           <div className="flex flex-wrap gap-2">
             <button type="button" className="button-primary" onClick={() => setShowCapture((value) => !value)}>{showCapture ? "Close camera panel" : "Record workout"}</button>
             <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(false)} disabled={!annotations.length}><Save className="h-4 w-4" /> Save JSON</button>
-            <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(true)} disabled={!annotations.length}><Download className="h-4 w-4" /> Export session</button>
+            <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(true)} disabled={!videoName && !frameRows.length}><Download className="h-4 w-4" /> Export session</button>
             <button type="button" className="button-secondary gap-2" onClick={resetWorkspace}><RotateCcw className="h-4 w-4" /> Reset</button>
           </div>
         </div>
@@ -587,8 +592,10 @@ export default function AnnotationStudio() {
             <div><div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Video and frame navigation</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">Review each movement precisely.</h2></div>
             <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-accent-foreground">Frame {frameCount ? currentFrame : "—"}</span>
           </div>
-          <div className="relative mt-5 grid min-h-72 place-items-center overflow-hidden rounded-[24px] bg-slate-950">
-            <video ref={videoRef} className="max-h-[62vh] w-full bg-slate-950" playsInline preload="metadata" onLoadedMetadata={handleMetadata} onTimeUpdate={handleTimeUpdate} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+          <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={showSkeleton} onChange={(event) => setShowSkeleton(event.target.checked)} /> Show skeleton when landmarks are available</label>
+          <div className="relative mt-3 grid min-h-72 place-items-center overflow-hidden rounded-[24px] bg-slate-950">
+            <video ref={videoRef} className="max-h-[62vh] w-full bg-slate-950 object-contain" playsInline preload="metadata" onLoadedMetadata={handleMetadata} onTimeUpdate={handleTimeUpdate} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+            {showSkeleton && <StudioSkeletonOverlay landmarks={frameRowsByFrame.get(currentFrame)?.landmarks} width={videoSize.width} height={videoSize.height} />}
             {!videoName ? <div className="absolute inset-0 grid place-content-center gap-2 px-6 text-center text-white/70"><Play className="mx-auto h-10 w-10 text-primary" /><strong className="text-white">Select a custom video to begin</strong><span className="text-sm">The video stays local to this browser.</span></div> : null}
           </div>
 

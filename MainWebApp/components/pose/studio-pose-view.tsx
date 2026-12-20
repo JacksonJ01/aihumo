@@ -8,6 +8,17 @@ const connections: [number, number][] = [
   [23, 24], [23, 25], [25, 27], [27, 29], [29, 31], [24, 26], [26, 28], [28, 30], [30, 32],
 ];
 
+export function StudioSkeletonOverlay({ landmarks, width, height }: { landmarks: unknown; width: number; height: number }) {
+  const points = validPoints(landmarks);
+  const visible = (point?: PoseLandmark) => point && Number.isFinite(point.x + point.y) && (point.visibility ?? 1) >= 0.35;
+  if (!width || !height || !points.length) return null;
+  return <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} aria-label="Pose skeleton overlay">
+    {connections.map(([a, b]) => visible(points[a]) && visible(points[b]) &&
+      <line key={`${a}-${b}`} x1={points[a].x * width} y1={points[a].y * height} x2={points[b].x * width} y2={points[b].y * height} stroke="#22c55e" strokeWidth={Math.max(width, height) / 300} />)}
+    {points.map((point, index) => visible(point) && <circle key={index} cx={point.x * width} cy={point.y * height} r={Math.max(width, height) / 180} fill="#f43f5e" />)}
+  </svg>;
+}
+
 function validPoints(value: unknown): PoseLandmark[] {
   if (!Array.isArray(value)) return [];
   return value.map((point) => point && typeof point.x === "number" && typeof point.y === "number" && typeof point.z === "number"

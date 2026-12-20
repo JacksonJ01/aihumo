@@ -69,7 +69,7 @@ deployment and schema versions available for rollback.
   MediaRecorder. It offers local video download and explicit import into the
   annotation studio. Capture is limited to ten minutes or 250 MB.
 - The studio has selectable 2D measurement traces, a draggable estimated 3D pose
-  view when world landmarks exist, and draft hierarchy warnings.
+  view when world landmarks exist, a playback skeleton overlay, and draft hierarchy warnings.
 - Private video/session upload and retrieval are implemented using Supabase
   Storage. Apply `MainWebApp/supabase/studio-storage.sql` to the intended project
   only after reviewing existing storage policies. The limit is 50 MB per file.
@@ -82,6 +82,12 @@ deployment and schema versions available for rollback.
 - Test with `node --test tests/studio-*.test.mjs`, `npx tsc --noEmit` and
   `npm run build` from `MainWebApp`. Check camera permissions, actual recording,
   video seeking and storage ownership in a browser against a configured preview.
+- `node tests/studio-browser-smoke.mjs` exercises the production page with
+  headless Chrome's simulated camera and a synthetic graph fixture. Set
+  `CHROME_PATH` and `STUDIO_URL` for other installations. Start the server
+  on port 3077 for the default URL.
+- The review branch is `novaStudioWebOverhaul`. Its Vercel preview was ready
+  after commit `833648b`; production main was left unchanged.
 - Rollback by reverting the web changes. Keep uploaded private objects until
   their owners choose to remove them. Review storage policies before removing
   the bucket or migration.
