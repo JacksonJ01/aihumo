@@ -7,6 +7,7 @@ import StudioPoseView, { StudioSkeletonOverlay } from "@/components/pose/studio-
 import StudioStorage from "@/components/pose/studio-storage";
 import StudioSecondaryVideo, { StudioAlignmentControls, type AlignmentSettings } from "@/components/pose/studio-alignment";
 import StudioAnalyze from "@/components/pose/studio-analyze";
+import StudioComparison from "@/components/pose/studio-comparison";
 import { rowTimeSeconds } from "@/lib/studio-timing";
 import { compareIntervals, hierarchyWarnings } from "@/lib/studio-hierarchy";
 import {
@@ -702,6 +703,7 @@ export default function AnnotationStudio() {
       {graphLayout !== "2d" && <StudioPoseView row={frameRowsByFrame.get(currentFrame)} />}
       </div>
 
+      <StudioComparison rows={frameRows} annotations={sortedAnnotations} onSeek={seekFrame} />
       <section className="surface-card px-5 py-6 md:px-8">
         {annotationWarnings.length > 0 && <details className="mb-4 rounded-xl border border-amber-400 p-3">
           <summary className="cursor-pointer font-semibold">Review {annotationWarnings.length} annotation warnings</summary>

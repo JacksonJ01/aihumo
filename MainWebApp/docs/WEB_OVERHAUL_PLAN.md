@@ -77,6 +77,9 @@ deployment and schema versions available for rollback.
   correction, side-by-side or stacked views, and shared-time annotation checks.
   Alignment settings export in session JSON. Reopen both source files to resume.
   Native frame mapping and per-camera annotation exports remain to be verified.
+- Mode 4 includes an exploratory within-session repetition comparison. It
+  reports joint-angle RMS distance and shared-data coverage. It does not
+  implement the desktop movement atlas, reviewed encoding, PCA or model training.
 - Private video/session upload and retrieval are implemented using Supabase
   Storage. Apply `MainWebApp/supabase/studio-storage.sql` to the intended project
   only after reviewing existing storage policies. The limit is 50 MB per file.
