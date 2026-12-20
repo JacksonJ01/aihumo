@@ -5,6 +5,8 @@ import StudioCapture from "@/components/pose/studio-capture";
 import StudioGraph from "@/components/pose/studio-graph";
 import StudioPoseView, { StudioSkeletonOverlay } from "@/components/pose/studio-pose-view";
 import StudioStorage from "@/components/pose/studio-storage";
+import StudioSecondaryVideo, { StudioAlignmentControls, type AlignmentSettings } from "@/components/pose/studio-alignment";
+import StudioAnalyze from "@/components/pose/studio-analyze";
 import { rowTimeSeconds } from "@/lib/studio-timing";
 import { compareIntervals, hierarchyWarnings } from "@/lib/studio-hierarchy";
 import {
@@ -200,6 +202,10 @@ export default function AnnotationStudio() {
   const [graphLayout, setGraphLayout] = useState<"2d" | "3d" | "both">("both");
   const [videoName, setVideoName] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [showAlignment, setShowAlignment] = useState(false);
+  const [alignment, setAlignment] = useState<AlignmentSettings>({ offsetSeconds: 0, driftPpm: 0, secondaryName: "" });
+  const [splitLayout, setSplitLayout] = useState<"vertical" | "horizontal">("vertical");
+  const [sharedRange, setSharedRange] = useState<{ start: number; end: number } | null>(null);
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [videoSize, setVideoSize] = useState({ width: 0, height: 0 });
   const [fps, setFps] = useState(30);
@@ -315,6 +321,11 @@ export default function AnnotationStudio() {
     }
     const start = rangeStart ?? currentFrame;
     const end = form.layer === "form" && form.boundary === "single_frame" ? start + 1 : Math.max(start + 1, currentFrame + 1);
+    if (alignment.secondaryName && (!sharedRange || frameTime(start) < sharedRange.start ||
+        frameTime(end - 1) >= sharedRange.end)) {
+      setStatus("The annotation must be inside the shared camera time. Check the offset and drift.");
+      return;
+    }
     const existing = selectedId ? annotations.find((item) => item.annotationId === selectedId) : undefined;
     const annotation: Annotation = {
       ...(existing || {
@@ -335,7 +346,7 @@ export default function AnnotationStudio() {
     setRangeStart(annotation.startFrame);
     setDirty(true);
     setStatus(`${existing ? "Updated" : "Saved"} ${annotation.annotationId}.`);
-  }, [annotations, currentFrame, durationS, form, frameTime, nextAnnotationId, rangeStart, selectedId, videoName]);
+  }, [alignment.secondaryName, annotations, currentFrame, durationS, form, frameTime, nextAnnotationId, rangeStart, selectedId, sharedRange, videoName]);
 
   const exportPayload = useCallback((includeFrames: boolean) => ({
     schemaVersion: "aihumo.web.annotation.v1",
@@ -343,9 +354,10 @@ export default function AnnotationStudio() {
     generatedAt: new Date().toISOString(),
     source: "AIHuMo Web Annotation Studio",
     recording: { ...sessionMetadata, videoName, durationS, fps },
+    ...(alignment.secondaryName ? { alignment: { ...alignment, layout: splitLayout, timebase: "primary-seconds" } } : {}),
     annotations: sortedAnnotations,
     ...(includeFrames && frameRows.length ? { frames: frameRows } : {}),
-  }), [durationS, fps, frameRows, sessionMetadata, sortedAnnotations, videoName]);
+  }), [alignment, durationS, fps, frameRows, sessionMetadata, sortedAnnotations, splitLayout, videoName]);
 
   const downloadJson = useCallback((includeFrames: boolean) => {
     const payload = exportPayload(includeFrames);
@@ -373,6 +385,15 @@ export default function AnnotationStudio() {
     setFps(importedFps || 30);
     setFrameRows(nextRows);
     setAnnotations(nextAnnotations);
+    const importedAlignment = asRecord(data.alignment);
+    if (typeof importedAlignment.secondaryName === "string") {
+      setAlignment({ secondaryName: importedAlignment.secondaryName, offsetSeconds: readNumber(importedAlignment.offsetSeconds), driftPpm: readNumber(importedAlignment.driftPpm) });
+      setSplitLayout(importedAlignment.layout === "horizontal" ? "horizontal" : "vertical");
+      setShowAlignment(true);
+    } else {
+      setAlignment({ offsetSeconds: 0, driftPpm: 0, secondaryName: "" });
+      setShowAlignment(false);
+    }
     resetForm();
     setDirty(true);
     setStatus(`Loaded ${sourceName}: ${nextAnnotations.length} annotations and ${nextRows.length || "no explicit"} frame timing rows.`);
@@ -436,6 +457,7 @@ export default function AnnotationStudio() {
   const handleVideoFile = useCallback((file?: File) => {
     if (!file) return;
     setVideoFile(file);
+    setShowAlignment(false); setAlignment({ offsetSeconds: 0, driftPpm: 0, secondaryName: "" });
     setFrameRows([]); setAnnotations([]); setSessionMetadata({}); setFrameCount(0);
     setCurrentFrame(0); setDurationS(0); resetForm();
     captureDurationRef.current = 0;
@@ -508,6 +530,7 @@ export default function AnnotationStudio() {
   const resetWorkspace = useCallback(() => {
     captureDurationRef.current = 0;
     setVideoFile(null);
+    setShowAlignment(false); setAlignment({ offsetSeconds: 0, driftPpm: 0, secondaryName: "" });
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     videoUrlRef.current = null;
     if (videoRef.current) { videoRef.current.removeAttribute("src"); videoRef.current.load(); }
@@ -574,10 +597,16 @@ export default function AnnotationStudio() {
           <label className="grid gap-2"><FieldLabel>Existing annotations JSON</FieldLabel><span className={`${inputStyle} flex cursor-pointer items-center gap-2`}><FileJson2 className="h-4 w-4 text-primary" /><span>Choose optional annotations</span><input className="sr-only" type="file" accept=".json,application/json" onChange={(event) => event.target.files?.[0] && void readJsonFile(event.target.files[0], true)} /></span></label>
         </div>
         <div className="mt-4 rounded-2xl border border-black/10 bg-background/65 px-4 py-3 text-sm text-muted-foreground">{status}</div>
+        <StudioAnalyze file={videoFile} hasAnnotations={annotations.length > 0} onComplete={(result) => {
+          setFrameRows(result.rows); setFps(result.fps); setDurationS(result.duration); setFrameCount(result.rows.length);
+          setCurrentFrame(0); setSessionMetadata((current) => ({ ...current, analysis: "browser-pose-15hz", timing: "uniform sample seconds" }));
+          setDirty(true); setStatus(`Analyzed ${result.rows.length} samples locally. Export the session to retain measurements.`);
+        }} />
       </section>
 
       {showCapture && <StudioCapture onImport={importCapture} />}
-      <StudioStorage file={videoFile} payload={exportPayload(true)} onLoad={importStored} />
+      <StudioStorage file={alignment.secondaryName ? null : videoFile} payload={exportPayload(true)} onLoad={importStored} />
+      {alignment.secondaryName && <p className="text-sm text-muted-foreground">Aligned sessions export their timing as JSON. Keep both source videos; private storage currently supports one video per session.</p>}
 
       <section className="grid gap-4 md:grid-cols-4">
         {metric("Frame", frameCount ? `${currentFrame} / ${Math.max(0, frameCount - 1)}` : "—")}
@@ -593,10 +622,21 @@ export default function AnnotationStudio() {
             <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-accent-foreground">Frame {frameCount ? currentFrame : "—"}</span>
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={showSkeleton} onChange={(event) => setShowSkeleton(event.target.checked)} /> Show skeleton when landmarks are available</label>
-          <div className="relative mt-3 grid min-h-72 place-items-center overflow-hidden rounded-[24px] bg-slate-950">
-            <video ref={videoRef} className="max-h-[62vh] w-full bg-slate-950 object-contain" playsInline preload="metadata" onLoadedMetadata={handleMetadata} onTimeUpdate={handleTimeUpdate} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+          <button type="button" className="button-secondary mt-3" onClick={() => {
+            if (showAlignment && alignment.secondaryName && !window.confirm("Close the second camera? Its alignment settings will be cleared.")) return;
+            setShowAlignment(!showAlignment);
+            if (showAlignment) setAlignment({ offsetSeconds: 0, driftPpm: 0, secondaryName: "" });
+          }}>{showAlignment ? "Close two-camera view" : "Align a second camera"}</button>
+          {showAlignment && <StudioAlignmentControls value={alignment} onChange={setAlignment} layout={splitLayout} onLayout={setSplitLayout} />}
+          <div className={showAlignment && splitLayout === "vertical" ? "grid gap-3 sm:grid-cols-2" : "grid gap-3"}>
+          <div className={`relative mt-3 grid place-items-center overflow-hidden rounded-[24px] bg-slate-950 ${showAlignment ? "h-[min(45vh,20rem)]" : "min-h-72"}`}>
+            <video ref={videoRef} className={`w-full bg-slate-950 object-contain ${showAlignment ? "h-full" : "max-h-[62vh]"}`} playsInline preload="metadata" onLoadedMetadata={handleMetadata} onTimeUpdate={handleTimeUpdate} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
             {showSkeleton && <StudioSkeletonOverlay landmarks={frameRowsByFrame.get(currentFrame)?.landmarks} width={videoSize.width} height={videoSize.height} />}
             {!videoName ? <div className="absolute inset-0 grid place-content-center gap-2 px-6 text-center text-white/70"><Play className="mx-auto h-10 w-10 text-primary" /><strong className="text-white">Select a custom video to begin</strong><span className="text-sm">The video stays local to this browser.</span></div> : null}
+          </div>
+          {showAlignment && <StudioSecondaryVideo primaryRef={videoRef} settings={alignment} onRange={setSharedRange}
+            onFile={(name) => { setAlignment((current) => ({ ...current, secondaryName: name })); setDirty(true); }}
+            onClear={() => { setAlignment((current) => ({ ...current, secondaryName: "" })); setDirty(true); }} />}
           </div>
 
           <input className="mt-5 w-full accent-[hsl(var(--primary))]" type="range" min={0} max={Math.max(0, frameCount - 1)} value={Math.min(currentFrame, Math.max(0, frameCount - 1))} onChange={(event) => seekFrame(Number(event.target.value))} disabled={!frameCount} />

@@ -68,22 +68,30 @@ deployment and schema versions available for rollback.
 - Same-page camera capture uses the existing MediaPipe pose hook and browser
   MediaRecorder. It offers local video download and explicit import into the
   annotation studio. Capture is limited to ten minutes or 250 MB.
+- Local source-video analysis samples a 15 Hz time grid using the same pose
+  engine, computes angles and angular derivatives, and supports cancellation.
+  It is limited to ten minutes and leaves the source on the device.
 - The studio has selectable 2D measurement traces, a draggable estimated 3D pose
   view when world landmarks exist, a playback skeleton overlay, and draft hierarchy warnings.
+- Two-camera review supports local source selection, offset and clock-drift
+  correction, side-by-side or stacked views, and shared-time annotation checks.
+  Alignment settings export in session JSON. Reopen both source files to resume.
+  Native frame mapping and per-camera annotation exports remain to be verified.
 - Private video/session upload and retrieval are implemented using Supabase
   Storage. Apply `MainWebApp/supabase/studio-storage.sql` to the intended project
   only after reviewing existing storage policies. The limit is 50 MB per file.
   Configure the existing Supabase public environment variables and sign in.
   No upload occurs automatically. The migration has not been applied remotely.
-- Browser pose samples have monotonic timestamps and sample indices. These are
+- Browser camera pose samples have monotonic timestamps and sample indices. These are
   approximate video alignment, not verified native video-frame indices. Missing
   detections leave time gaps. Desktop Parquet parity, mixed-rate two-camera
-  alignment, batch recovery, full quality review and model inference remain open.
+  alignment export, batch recovery, full quality review and model inference remain open.
 - Test with `node --test tests/studio-*.test.mjs`, `npx tsc --noEmit` and
   `npm run build` from `MainWebApp`. Check camera permissions, actual recording,
   video seeking and storage ownership in a browser against a configured preview.
 - `node tests/studio-browser-smoke.mjs` exercises the production page with
-  headless Chrome's simulated camera and a synthetic graph fixture. Set
+  headless Chrome's simulated camera, generated two-camera clips, local
+  video analysis and a synthetic graph fixture. Set
   `CHROME_PATH` and `STUDIO_URL` for other installations. Start the server
   on port 3077 for the default URL.
 - The review branch is `novaStudioWebOverhaul`. Its Vercel preview was ready

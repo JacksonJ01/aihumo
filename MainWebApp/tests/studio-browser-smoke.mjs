@@ -62,6 +62,49 @@ try {
   await sleep(1500);
   const result = await evaluate(`({ video: !!document.querySelector('video[src^="blob:"]'), graph: document.body.innerText.includes("Interactive measurements"), pose: document.body.innerText.includes("3D pose") })`);
   if (!result.video || !result.graph || !result.pose) throw new Error(JSON.stringify(result));
+  const encoded = await evaluate(`(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 240;
+    const context = canvas.getContext("2d"); const stream = canvas.captureStream(15);
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" }); const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    const finished = new Promise(resolve => { recorder.onstop = resolve; });
+    recorder.start();
+    const timer = setInterval(() => { context.fillStyle = "#248"; context.fillRect(0, 0, 320, 240); }, 40);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    recorder.stop(); await finished; clearInterval(timer); stream.getTracks().forEach(t => t.stop());
+    const blob = new Blob(chunks, { type: "video/webm" });
+    return await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(",")[1]); reader.readAsDataURL(blob); });
+  })()`);
+  const videoFixture = join(profile, "camera.webm");
+  await writeFile(videoFixture, Buffer.from(encoded, "base64"));
+  await click("Align a second camera");
+  await send("DOM.enable");
+  const alignmentDocument = await send("DOM.getDocument");
+  const videoInputs = await send("DOM.querySelectorAll", { nodeId: alignmentDocument.root.nodeId, selector: 'input[type=file][accept="video/*"]' });
+  if (videoInputs.nodeIds.length < 2) throw new Error("Second camera input missing");
+  await send("DOM.setFileInputFiles", { nodeId: videoInputs.nodeIds.at(-1), files: [videoFixture] });
+  let aligned = false;
+  for (let n = 0; n < 30; n++) {
+    aligned = await evaluate('document.body.innerText.includes("Shared primary time:")');
+    if (aligned) break;
+    await sleep(250);
+  }
+  if (!aligned) throw new Error("Two-camera shared time unavailable");
+  await evaluate("window.confirm = () => true");
+  await click("Close two-camera view");
+  const primaryDocument = await send("DOM.getDocument");
+  const primaryInput = await send("DOM.querySelector", { nodeId: primaryDocument.root.nodeId, selector: 'input[type=file][accept="video/*"]' });
+  await send("DOM.setFileInputFiles", { nodeId: primaryInput.nodeId, files: [videoFixture] });
+  await click("Analyze local video");
+  let analyzed = false;
+  for (let n = 0; n < 120; n++) {
+    analyzed = await evaluate('document.body.innerText.includes("Analysis complete.")');
+    if (analyzed) break;
+    const failure = await evaluate('document.body.innerText.includes("Choose a video with a known duration") || document.body.innerText.includes("could not be decoded")');
+    if (failure) throw new Error("Generated video could not be analyzed");
+    await sleep(500);
+  }
+  if (!analyzed) throw new Error("Local video analysis did not finish");
   const fixture = join(profile, "fixture.json");
   await writeFile(fixture, JSON.stringify({
     fps: 30,
