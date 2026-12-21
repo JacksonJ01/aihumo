@@ -54,4 +54,8 @@ with check ((select auth.uid()) = id and lower(email) = lower((select auth.jwt()
 drop policy if exists "preference owner only" on public."workoutPref";
 create policy "preference owner only" on public."workoutPref" as restrictive for all to authenticated
 using ((select auth.uid()) = "userID") with check ((select auth.uid()) = "userID");
+drop policy if exists "users manage own profile" on public."userProfiles";
+create policy "users manage own profile" on public."userProfiles" for all to authenticated using ((select auth.uid())=id) with check ((select auth.uid())=id);
+drop policy if exists "users manage own preferences" on public."workoutPref";
+create policy "users manage own preferences" on public."workoutPref" for all to authenticated using ((select auth.uid())="userID") with check ((select auth.uid())="userID");
 commit;
