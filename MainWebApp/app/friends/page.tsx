@@ -81,6 +81,7 @@ async function FriendsPageContent() {
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
                       <div className="text-2xl font-semibold tracking-[-0.03em] text-foreground">{friend.friendName}</div>
+                      {friend.latestMessage && <p className="mt-2 text-sm">Last message · {formatLongDate(friend.latestMessage)}</p>}
                       <p className="mt-2 text-sm leading-6 text-muted-foreground">
                         Focused on {friend.focus.toLowerCase()} and last active {formatLongDate(friend.lastWorkoutAt)}.
                       </p>

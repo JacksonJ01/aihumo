@@ -576,8 +576,11 @@ export default function AnnotationStudio() {
   );
 
   return (
-    <div className="space-y-6">
-      <section className="surface-card px-5 py-6 md:px-8">
+    <div className="phone-studio space-y-6">
+      <nav aria-label="Studio sections" className="studio-jump md:hidden">
+        <a href="#source">Files</a><a href="#player">Video</a><a href="#editor">Label</a><a href="#graphs">Graphs</a><a href="#timeline">Rows</a>
+      </nav>
+      <section id="source" className="surface-card px-5 py-6 md:px-8">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Local source files</div>
@@ -609,7 +612,7 @@ export default function AnnotationStudio() {
       <StudioStorage file={alignment.secondaryName ? null : videoFile} payload={exportPayload(true)} onLoad={importStored} />
       {alignment.secondaryName && <p className="text-sm text-muted-foreground">Aligned sessions export their timing as JSON. Keep both source videos; private storage currently supports one video per session.</p>}
 
-      <section className="grid gap-4 md:grid-cols-4">
+      <section className="studio-metrics grid grid-cols-2 gap-2 md:gap-4 md:grid-cols-4">
         {metric("Frame", frameCount ? `${currentFrame} / ${Math.max(0, frameCount - 1)}` : "—")}
         {metric("Annotations", String(annotations.length).padStart(2, "0"))}
         {metric("FPS", fps.toFixed(3))}
@@ -617,7 +620,7 @@ export default function AnnotationStudio() {
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,.85fr)] xl:items-start">
-        <div className="surface-card min-w-0 px-5 py-6 md:px-7">
+        <div id="player" className="surface-card min-w-0 px-5 py-6 md:px-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Video and frame navigation</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">Review each movement precisely.</h2></div>
             <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-accent-foreground">Frame {frameCount ? currentFrame : "—"}</span>
@@ -654,12 +657,12 @@ export default function AnnotationStudio() {
           </div>
           <p className="mt-4 text-xs leading-6 text-muted-foreground">Arrow keys step one frame. Up/Down step by the jump value. W starts a range, S saves it, and Space toggles playback.</p>
 
-          <div className="mt-5 grid gap-3 rounded-[22px] border border-black/10 bg-background/65 px-4 py-4 sm:grid-cols-6">
+          <div className="mt-5 grid grid-cols-2 gap-3 rounded-[22px] border border-black/10 bg-background/65 px-4 py-4 sm:grid-cols-6">
             {Object.entries(currentContext).map(([key, value]) => <div key={key}><div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</div><div className="mt-1 truncate text-sm font-semibold text-foreground">{formatExercise(value)}</div></div>)}
           </div>
         </div>
 
-        <div className="surface-card px-5 py-6 md:px-7 xl:sticky xl:top-28">
+        <div id="editor" className="surface-card min-w-0 px-5 py-6 md:px-7 xl:sticky xl:top-28">
           <div className="flex items-start justify-between gap-3"><div><div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Annotation menu</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">{selectedId ? `Editing ${selectedId}` : "Create a new annotation"}</h2></div><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{LAYER_LABELS[form.layer]}</span></div>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">{LAYER_HINTS[form.layer]}</p>
 
@@ -687,7 +690,7 @@ export default function AnnotationStudio() {
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center gap-2" aria-label="Graph layout">
+      <div className="flex flex-wrap items-center gap-2" id="graphs" aria-label="Graph layout">
         {(["2d", "3d", "both"] as const).map((layout) => <button key={layout} type="button" className={graphLayout === layout ? "button-primary" : "button-secondary"} aria-pressed={graphLayout === layout} onClick={() => setGraphLayout(layout)}>{layout === "both" ? "Both graphs" : layout.toUpperCase()}</button>)}
       </div>
       <div className={graphLayout === "both" ? "grid gap-4 xl:grid-cols-2" : "grid gap-4"}>
@@ -704,13 +707,13 @@ export default function AnnotationStudio() {
       </div>
 
       <StudioComparison rows={frameRows} annotations={sortedAnnotations} onSeek={seekFrame} />
-      <section className="surface-card px-5 py-6 md:px-8">
+      <section id="timeline" className="surface-card px-5 py-6 md:px-8">
         {annotationWarnings.length > 0 && <details className="mb-4 rounded-xl border border-amber-400 p-3">
           <summary className="cursor-pointer font-semibold">Review {annotationWarnings.length} annotation warnings</summary>
           <ul className="mt-2 list-disc pl-5 text-sm">{annotationWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
         </details>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Temporal annotations</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">Review and edit the timeline.</h2></div><div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 rounded-full border border-black/10 bg-background/70 px-3 py-2 text-sm text-muted-foreground"><Search className="h-4 w-4" /><input className="w-36 bg-transparent text-foreground outline-none placeholder:text-muted-foreground sm:w-52" value={timelineFilter} onChange={(event) => setTimelineFilter(event.target.value)} placeholder="Filter timeline" aria-label="Filter timeline" /></label><span className="text-sm text-muted-foreground">{visibleAnnotations.length} shown</span></div></div>
-        <div className="mt-5 max-h-[55vh] overflow-auto rounded-[22px] border border-black/10">
+        <div role="region" tabIndex={0} aria-label="Scrollable annotation rows" className="mt-5 max-h-[55vh] overflow-auto rounded-[22px] border border-black/10">
           <table className="min-w-[1240px] w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-secondary text-muted-foreground"><tr>{["ID","Layer","Boundary","Frames","Activity","Movement","Exercise","Set","Rep","Phase","Issue type","Affected joints","Notes"].map((heading) => <th key={heading} className="border-b border-black/10 px-3 py-3 font-semibold uppercase tracking-[0.12em]">{heading}</th>)}</tr></thead>
             <tbody>{visibleAnnotations.length ? visibleAnnotations.map((annotation) => <tr key={annotation.annotationId} onClick={() => loadAnnotation(annotation)} className={`cursor-pointer transition-colors hover:bg-primary/5 ${selectedId === annotation.annotationId ? "bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]" : ""}`}>{[

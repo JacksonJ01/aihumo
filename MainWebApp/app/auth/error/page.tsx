@@ -4,7 +4,7 @@ import { Suspense } from "react";
 const ERROR_MESSAGES: Record<string, string> = {
   "invalid-link": "This confirmation link is invalid or has expired. Request a new link and try again.",
   "invalid-request": "This request could not be completed. Please retry from the previous step.",
-  "profile-init-failed": "Your email was confirmed, but creating your profile record failed. Check the server log for the exact database error and verify your userProfiles schema matches the app.",
+  "profile-init-failed": "You're signed in, but we couldn't load your profile. Please sign in again to retry. Your saved workouts have not been removed.",
   default: "An unspecified error occurred.",
 };
 
@@ -18,7 +18,7 @@ async function ErrorContent({
 
   return (
     <p className="text-sm text-muted-foreground">
-      {message}
+      {message} <a className="underline" href="/auth/login">Return to sign in</a>
     </p>
   );
 }
@@ -29,8 +29,8 @@ export default function Page({
   searchParams: Promise<{ code?: string }>;
 }) {
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
+    <div className="account-page flex min-h-[calc(100svh-80px)] w-full items-center justify-center px-3 py-5 md:p-10">
+      <div className="min-w-0 w-full max-w-sm">
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>

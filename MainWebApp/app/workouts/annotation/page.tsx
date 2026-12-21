@@ -13,6 +13,8 @@ export const metadata: Metadata = {
 export default function WorkoutAnnotationPage() {
   return (
     <AppPage>
+      <h1 className="text-2xl font-semibold tracking-tight md:hidden">Annotation Studio</h1>
+      <div className="hidden md:block">
       <PageHero
         eyebrow="Workout annotation"
         title="Turn workout footage into structured training data."
@@ -29,6 +31,7 @@ export default function WorkoutAnnotationPage() {
           </div>
         }
       />
+      </div>
       <AnnotationStudio />
     </AppPage>
   );

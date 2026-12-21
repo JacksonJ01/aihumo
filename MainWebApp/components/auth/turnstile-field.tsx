@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 declare global {
   interface Window {
     turnstile?: {
-      render: (container: HTMLElement, options: { sitekey: string; theme?: string }) => string;
+      render: (container: HTMLElement, options: { sitekey: string; theme?: string; size?: "compact" | "flexible" }) => string;
       reset: (widgetId?: string) => void;
       remove: (widgetId?: string) => void;
     };
@@ -14,7 +14,7 @@ declare global {
 }
 
 type TurnstileFieldProps = {
-  resetSignal?: string;
+  resetSignal?: unknown;
 };
 
 const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
@@ -38,6 +38,7 @@ export function TurnstileField({ resetSignal }: TurnstileFieldProps) {
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
       sitekey: siteKey,
       theme: "light",
+      size: containerRef.current.clientWidth < 320 ? "compact" : "flexible",
     });
 
     return () => {
@@ -67,7 +68,7 @@ export function TurnstileField({ resetSignal }: TurnstileFieldProps) {
         strategy="afterInteractive"
         onLoad={() => setIsLoaded(true)}
       />
-      <div ref={containerRef} className="min-h-[65px] overflow-hidden rounded-xl" />
+      <div ref={containerRef} className="min-h-[65px] rounded-xl" />
     </div>
   );
 }

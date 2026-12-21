@@ -160,17 +160,8 @@ export function ProfileInlineEditor({ profile }: ProfileInlineEditorProps) {
           title="Username"
           displayValue={profile.userName || "Add username"}
           inputValue={profile.userName}
-          detail="The handle used for sign-in and sharing profile identity."
+          detail="Your profile handle. Use your email to sign in."
           field="userName"
-        />
-        <FieldCard
-          title="Email"
-          displayValue={profile.email || "Add email"}
-          inputValue={profile.email}
-          detail="The email stored on this profile record."
-          field="email"
-          inputType="email"
-          className="lg:col-span-2"
         />
         <FieldCard
           title="Goal"

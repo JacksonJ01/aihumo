@@ -15,17 +15,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
-import { useActionState, useMemo } from "react";
+import { useActionState } from "react";
 
-export function SignUpForm({
+export function SignUpForm({ nextPath = "/",
   className,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & { nextPath?: string }) {
   const [state, formAction] = useActionState(signUpAction, initialAuthActionState);
-  const turnstileResetSignal = useMemo(
-    () => `${state.status}:${state.message ?? ""}`,
-    [state.message, state.status],
-  );
+
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
@@ -33,12 +30,17 @@ export function SignUpForm({
         <CardHeader>
           <CardTitle className="text-2xl">Sign up</CardTitle>
           <CardDescription>
-            Enter your email and password below to create your account.
+            Create your workout profile. Use at least 10 characters with uppercase, lowercase and a number.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form action={formAction}>
+            <input type="hidden" name="next" value={nextPath} />
             <div className="flex flex-col gap-6">
+              <div className="grid gap-2">
+                <Label htmlFor="displayName">Display name</Label>
+                <Input id="displayName" name="displayName" autoComplete="nickname" maxLength={60} required />
+              </div>
               <div className="grid gap-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -75,16 +77,16 @@ export function SignUpForm({
                 />
               </div>
 
-              <TurnstileField resetSignal={turnstileResetSignal} />
+              <TurnstileField resetSignal={state} />
               {state.status === "error" ? (
-                <p className="text-sm text-red-500">{state.message}</p>
+                <p role="alert" className="text-sm text-red-500">{state.message}</p>
               ) : null}
               <AuthSubmitButton idleText="Sign up" pendingText="Creating an account..." />
             </div>
 
             <div className="mt-4 text-center text-sm">
               Already have an account?{" "}
-              <Link href="/auth/login" className="underline underline-offset-4">
+              <Link href={"/auth/login?next=" + encodeURIComponent(nextPath)} className="underline underline-offset-4">
                 Login
               </Link>
             </div>

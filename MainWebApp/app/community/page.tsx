@@ -123,6 +123,14 @@ async function CommunityPageContent() {
                   </div>
                   <h2 className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-foreground">{post.title}</h2>
                   <p className="mt-3 text-sm leading-7 text-muted-foreground">{post.excerpt}</p>
+                  {post.replies?.length ? (
+                    <details className="mt-3 rounded-2xl bg-secondary p-3 text-sm">
+                      <summary className="cursor-pointer font-semibold">Recent replies</summary>
+                      {post.replies.map(reply => (
+                        <p key={reply.id} className="mt-3"><strong>{reply.displayName}</strong> {reply.bodyText}</p>
+                      ))}
+                    </details>
+                  ) : null}
                   <div className="mt-5 flex flex-wrap gap-2 text-xs font-medium text-muted-foreground">
                     <span className="rounded-full border border-black/10 bg-background/70 px-3 py-1">{post.displayName}</span>
                     <span className="rounded-full border border-black/10 bg-background/70 px-3 py-1">{post.replyCount} replies</span>
