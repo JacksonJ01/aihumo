@@ -121,7 +121,7 @@ If you wish to just develop locally and not deploy to Vercel, [follow the steps 
 The workout dataset flow now has a single sequential runner:
 
 ```bash
-c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe main_training.py --input-root preprocessedWorkoutVideos --extracted-root generated/workout-pose-dataset --model-path generated/workout-models/workout-centroid-model.json
+python main_training.py --input-root preprocessedWorkoutVideos --extracted-root generated/workout-pose-dataset --model-path generated/workout-models/workout-centroid-model.json
 ```
 
 You can also choose which angle vectors the trainer uses with `--feature-mode 2d`, `--feature-mode 3d`, or `--feature-mode both`.
@@ -131,7 +131,7 @@ If you want a comparison in the saved model artifact, add `--benchmark-feature-m
 If you want to drive the pipeline from a CSV file that you download and edit on iPhone, use the template at [workout-import-template.csv](workout-import-template.csv) and pass it into the runner:
 
 ```bash
-c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe main_training.py --manifest-csv workout-import-template.csv
+python main_training.py --manifest-csv workout-import-template.csv
 ```
 
 The CSV uses `relative_path`, `exercise_key`, and `include` columns so you can keep the file simple and deterministic.
@@ -143,25 +143,25 @@ The training report now includes per-split `predictedCounts`, per-class precisio
 1. Extract pose features from the workout video folders.
 
   ```bash
-  c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe scripts/extract_workout_pose_dataset.py
+  python scripts/extract_workout_pose_dataset.py
   ```
 
 2. Train the baseline exercise classifier from the extracted windows.
 
   ```bash
-  c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe scripts/train_workout_classifier.py --windows generated/workout-pose-dataset --output-model generated/workout-models/workout-centroid-model.json
+  python scripts/train_workout_classifier.py --windows generated/workout-pose-dataset --output-model generated/workout-models/workout-centroid-model.json
   ```
 
 3. Predict a workout label from a processed clip.
 
   ```bash
-  c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe scripts/predict_workout_exercise.py --model generated/workout-models/workout-centroid-model.json --clip "generated/workout-pose-dataset/barbellBicepsCurl/barbell biceps curl_1.json" --window-family short
+  python scripts/predict_workout_exercise.py --model generated/workout-models/workout-centroid-model.json --clip "generated/workout-pose-dataset/barbellBicepsCurl/barbell biceps curl_1.json" --window-family short
   ```
 
 4. Run the live causal pipeline on a webcam or video file.
 
   ```bash
-  c:/Users/BB/VSCodeProjects/AiHM/aihm/.venv/Scripts/python.exe scripts/run_live_workout_pipeline.py --video "preprocessedWorkoutVideos/decline bench press/dbp_2.MOV" --max-frames 30
+  python scripts/run_live_workout_pipeline.py --video "preprocessedWorkoutVideos/decline bench press/dbp_2.MOV" --max-frames 30
   ```
 
 The extractor normalizes `.mov` inputs through `imageio-ffmpeg` when needed, so iPhone uploads can run through the same pipeline as `.mp4` files.
@@ -175,3 +175,16 @@ Please file feedback and issues over on the [Supabase GitHub org](https://github
 - [Next.js Subscription Payments Starter](https://github.com/vercel/nextjs-subscription-payments)
 - [Cookie-based Auth and the Next.js 13 App Router (free course)](https://youtube.com/playlist?list=PL5S4mPUpp4OtMhpnp93EFSo42iQ40XjbF)
 - [Supabase Auth and the Next.js App Router](https://github.com/supabase/supabase/tree/master/examples/auth/nextjs)
+
+## Automatic review on web and mobile
+
+Open /workouts/annotation. Choose a recording and Analyze local video, record a workout, or open a session with pose rows. Under Automatic review select the layers to inspect. All six options start enabled. Exercise names accompany selected intervals. Preview seeks to the first sample. Accept adds a reviewed annotation, Reject dismisses the suggestion. Overlapping annotations on the same layer are protected. Save JSON or Export session to keep reviewed results. Pending suggestions are temporary.
+
+- Analyze Automatically runs joint-angle rules on device for squat, curl, overhead extension and jumping-jack candidates. It is experimental and does not identify gym machines. Low confidence and tracking gaps split cycles.
+- Import desktop suggestions reads a pending Mode 1 suggestions JSON locally. Confirm the source recording before proceeding. Desktop inclusive endpoints map to nearest sample times on the web recording. Web endFrameExclusive is one past the last included sample. Imported proposals do not replace manual labels.
+- Local desktop model (optional, Windows). In MainWebApp PowerShell run:
+    $env:NEXT_PUBLIC_LOCAL_DENSE="1"
+    npm run dev -- --hostname 127.0.0.1 --port 3094
+  Open http://127.0.0.1:3094/workouts/annotation on that PC. Only the explicit dense action sends landmark arrays, sample timestamps and dimensions to the local worker. It requires the sibling AiHuMoPipeline and workspace .venv. Browser visibility gates tracking when presence is missing. The worker uses temporary files and the pinned desktop model. The route is disabled by default and on Vercel. Do not expose this development server publicly. On phones, use local rules or desktop import. Dense and browser estimates are not independently validated.
+
+Tests use Node 24 and node --test tests/studio*.test.mjs. For mobile interaction checks install Playwright and WebKit in a test environment and run tests/studio-review-webkit.mjs with STUDIO_URL pointing to the running app. The WebKit test uses simulated iPhone settings and a synthetic squat session.

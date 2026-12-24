@@ -47,3 +47,31 @@ def test_feature_engine_single_pass_result(detail):
     assert "angle_left_elbow" in result.dataframe
     assert "distance_shoulders" in result.dataframe
     assert len(result.feature_columns) > 0
+
+
+def test_timestamp_derivative_matches_linear_motion():
+    times = np.array([0.0, 0.1, 0.35, 0.8, 1.0])
+    velocity = np.array([2.0, -3.0, 0.5])
+    positions = np.array([1.0, 4.0, -2.0]) + times[:, None] * velocity
+    actual = FeatureEngine._derivative(positions, times)
+    assert np.isnan(actual[0]).all()
+    np.testing.assert_allclose(actual[1:], np.broadcast_to(velocity, actual[1:].shape))
+
+
+def test_timestamp_derivatives_match_uniform_quadratic_motion():
+    times = np.arange(5, dtype=float) * 0.25
+    positions = 3.0 * times**2 + 2.0 * times + 1.0
+    velocity = FeatureEngine._derivative(positions, times)
+    acceleration = FeatureEngine._derivative(velocity, times)
+    assert np.isnan(velocity[0])
+    assert np.isnan(acceleration[:2]).all()
+    np.testing.assert_allclose(velocity[1:], 6.0 * (times[1:] - 0.125) + 2.0)
+    np.testing.assert_allclose(acceleration[2:], 6.0)
+
+
+def test_timestamp_derivative_rejects_nonpositive_intervals():
+    times = np.array([0.0, 0.2, 0.2, 0.1, 0.4])
+    positions = np.array([0.0, 0.4, 0.5, 0.6, 1.2])
+    velocity = FeatureEngine._derivative(positions, times)
+    assert np.isnan(velocity[[0, 2, 3]]).all()
+    np.testing.assert_allclose(velocity[[1, 4]], [2.0, 2.0])

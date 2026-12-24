@@ -58,8 +58,13 @@ class TimeMap:
 def load_recording(features: Path, video: Path | None = None) -> Recording:
     features = Path(features).resolve(strict=True)
     stem = features.stem.removesuffix("_features")
+    from .recordings import companions
+    pair = companions(features)
+    if pair:
+        video = video or pair[0]
+        stem = features.parent.name
     video = Path(video or features.parent.parent / "video" / f"{stem}_skeleton.mp4").resolve(strict=True)
-    metadata_path = features.parent.parent / "metadata" / f"{stem}_metadata.json"
+    metadata_path = pair[2] if pair else features.parent.parent / "metadata" / f"{stem}_metadata.json"
     metadata = load_json(metadata_path) if metadata_path.is_file() else {}
     with pq.ParquetFile(features) as parquet:
         columns = parquet.schema_arrow.names
@@ -81,7 +86,7 @@ def load_recording(features: Path, video: Path | None = None) -> Recording:
     times = np.asarray(table[time_column].to_numpy(), dtype=float)
     ids = table["frame_id"].to_numpy()
     if (len(times) < 2 or not np.array_equal(ids, np.arange(len(times))) or not np.isfinite(times).all()
-            or np.any(np.diff(times) < 0) or times[-1] <= times[0]):
+            or np.any(np.diff(times) <= 0) or times[-1] <= times[0]):
         raise ValueError(f"{features.name} needs ordered native frames and increasing source time.")
     label = " · ".join(filter(None, (stem, metadata.get("camera_angle") or metadata.get("camera_id"))))
     return Recording(
@@ -305,6 +310,12 @@ def save_session(path: Path, recordings, maps, start: float, end: float) -> None
             "offsetSeconds": mapping.offset, "clockRate": mapping.rate, "similarity": mapping.score,
             "needsReview": mapping.needs_review, "firstFrame": first, "lastFrame": last,
         })
+    if all(Path(c["features"]).name == "features.parquet" for c in cameras):
+        for camera in cameras:
+            for key in ("video", "features"):
+                item = Path(camera[key])
+                if item.is_relative_to(path.parent.resolve()):
+                    camera[key] = str(item.relative_to(path.parent.resolve()))
     save_json_atomic({"version": 1, "startSeconds": start, "endSeconds": end, "cameras": cameras}, path)
 
 
@@ -313,6 +324,10 @@ def load_session(path: Path) -> tuple[list[Recording], list[TimeMap], float, flo
     if document.get("version") != 1 or not isinstance(document.get("cameras"), list):
         raise ValueError("Choose a version 1 AIHuMo alignment session.")
     validate_camera_count(len(document["cameras"]))
+    for camera in document["cameras"]:
+        for key in ("video", "features"):
+            if not Path(camera[key]).is_absolute():
+                camera[key] = str((path.parent / camera[key]).resolve())
     files = _validate_recording_files([Path(camera["video"]) for camera in document["cameras"]],
                                       [Path(camera["features"]) for camera in document["cameras"]])
     if _path_identity(path) in files:

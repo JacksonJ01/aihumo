@@ -15,7 +15,7 @@ from matplotlib.figure import Figure
 import pyarrow.parquet as pq
 from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QListWidget,
+    QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
     QMessageBox, QPushButton, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -25,6 +25,7 @@ from aihumo.alignment import (
 )
 from aihumo.annotations import validate_annotations
 from aihumo.storage import load_json, save_json_atomic
+from aihumo.trainingTimeline import exportSessionTimeline
 
 from .aligned_graph_viewer import AlignedGraphViewer, AlignmentPlayback, CameraGrid, CameraPreview, update_camera_frames
 from AiHMapps.shared.common import BoundedMediaViewport, HorizontalWheelScrollArea, ReviewWindow, close_and_return
@@ -102,6 +103,8 @@ class SessionAlignmentWindow(ReviewWindow):
         self.load_button = self._button(toolbar, "Load alignment…", self._load)
         self.save_button = self._button(toolbar, "Save alignment…", self._save)
         self.export_button = self._button(toolbar, "Export trimmed clips…", self._export)
+        self.timeline_button = self._button(toolbar, "Training timeline…", self._export_training_timeline)
+        self.timeline_button.setToolTip("Export native camera timestamps for a grouped training session.")
         self.trim_subvideos_button = self._button(toolbar, "Trim 2 Sub…", self.open_trim_subvideos)
         self.trim_subvideos_button.setToolTip(
             "Mode 1B Multi-Camera Annotation: split all selected cameras into matching sub-sessions "
@@ -225,7 +228,7 @@ class SessionAlignmentWindow(ReviewWindow):
         def add_folder():
             directory = QFileDialog.getExistingDirectory(dialog, "Choose a processed session folder", str(self.processed_root))
             if directory:
-                matches = sorted(Path(directory).glob("*/parquet/*_features.parquet"))
+                matches = sorted([*Path(directory).glob("*/parquet/*_features.parquet"), *Path(directory).glob("V*/features.parquet")])
                 if len(matches) != MAX_CAMERAS:
                     QMessageBox.information(
                         dialog,
@@ -238,7 +241,7 @@ class SessionAlignmentWindow(ReviewWindow):
 
         def add_files():
             paths, _ = QFileDialog.getOpenFileNames(
-                dialog, "Add Mode 0 feature files", str(self.processed_root), "Features (*_features.parquet)",
+                dialog, "Add Mode 0 feature files", str(self.processed_root), "Features (features.parquet *_features.parquet)",
             )
             add(paths)
 
@@ -291,6 +294,8 @@ class SessionAlignmentWindow(ReviewWindow):
         """Name Mode 1B state like the other session-scoped pipeline artifacts."""
         if self._planned_alignment_path is None:
             session_dir = self._ensure_output_session_dir()
+            if all(r.features.name == "features.parquet" for r in self.recordings):
+                return session_dir / "alignment.json"
             self._planned_alignment_path = next_artifact_path(session_dir, "alignment", ".json")
         return self._planned_alignment_path
 
@@ -304,6 +309,8 @@ class SessionAlignmentWindow(ReviewWindow):
         if camera_index in self._annotation_output_paths:
             return self._annotation_output_paths[camera_index]
         recording = self.recordings[camera_index]
+        if recording.features.name == "features.parquet":
+            return recording.features.with_name("annotations.json")
         video_id = re.sub(r"[^A-Za-z0-9_-]+", "_", recording.features.stem.removesuffix("_features")).strip("_") or f"V{camera_index + 1:04d}"
         directory = self._ensure_output_session_dir() / video_id / "annotations"
         existing = sorted(directory.glob(f"{video_id}_annotations_*.json")) if directory.is_dir() else []
@@ -356,6 +363,37 @@ class SessionAlignmentWindow(ReviewWindow):
         if folder:
             self._run_job("Writing trimmed skeleton clips…", export_session, self._export_finished,
                           Path(folder), self.recordings, self.maps, *self.review_window)
+
+    def _export_training_timeline(self):
+        if self.review_window is None:
+            return
+        try:
+            export_ranges(self.recordings, self.maps, *self.review_window)
+        except ValueError as exc:
+            self._error(exc)
+            return
+        reviewed = False
+        if any(mapping.needs_review for mapping in self.maps):
+            answer = QMessageBox.question(self, "Review alignment", "Have you visually checked the ambiguous camera alignment?",
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                                          QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            reviewed = True
+        sessionId, accepted = QInputDialog.getText(self, "Training session", "Shared session ID:",
+                                                    text=self._ensure_output_session_dir().name)
+        if not accepted or not sessionId.strip():
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export training timeline", str(self.output_root / "trainingTimeline.parquet"),
+                                               "Parquet (*.parquet)")
+        if not path:
+            return
+        self._run_job("Exporting native training timestamps…", exportSessionTimeline,
+                      self._training_timeline_finished, list(self.recordings), list(self.maps),
+                      *self.review_window, Path(path), sessionId.strip(), reviewed)
+
+    def _training_timeline_finished(self, output):
+        QMessageBox.information(self, "Training timeline exported", f"Saved to\n{output}")
 
     def open_trim_subvideos(self) -> None:
         """Open the shared editable trim table for all aligned cameras."""
@@ -433,6 +471,10 @@ class SessionAlignmentWindow(ReviewWindow):
             self._alignment_output_sessions.get(alignment_key) if alignment_key is not None else
             None
         )
+        if self.recordings and all(r.features.name == "features.parquet" for r in self.recordings):
+            sessions = {r.features.parent.parent for r in self.recordings}
+            if len(sessions) == 1:
+                self._output_session_dir = sessions.pop()
         self._dirty = saved_path is None
         self.current_time = start if start is not None else 0.0
         self.selected_camera = None
@@ -466,7 +508,7 @@ class SessionAlignmentWindow(ReviewWindow):
         participants: set[str] = set()
         for recording in recordings:
             stem = recording.features.stem.removesuffix("_features")
-            metadata_path = recording.features.parent.parent / "metadata" / f"{stem}_metadata.json"
+            metadata_path = recording.features.with_name("metadata.json") if recording.features.name == "features.parquet" else recording.features.parent.parent / "metadata" / f"{stem}_metadata.json"
             participant = None
             if metadata_path.is_file():
                 try:
@@ -857,7 +899,7 @@ class SessionAlignmentWindow(ReviewWindow):
         self.load_button.setEnabled(ready)
         self.editor.setEnabled(ready and bool(self.recordings))
         self.stack.setEnabled(ready)
-        for control in (self.save_button, self.export_button, self.start, self.end, self.reset_button,
+        for control in (self.save_button, self.export_button, self.timeline_button, self.start, self.end, self.reset_button,
                         self.compare_button, self.graph_button):
             control.setEnabled(valid)
         self.session_slider.setEnabled(valid and self.studio is not None)
@@ -1143,6 +1185,12 @@ class SessionAlignmentWindow(ReviewWindow):
                     rollback.callback(path.unlink, missing_ok=True)
                 else:
                     rollback.callback(save_json_atomic, previous, path)
+            if staged and all(studio.parquet_path.name == "features.parquet" for studio, *_ in staged):
+                save_json_atomic({"schema":1,"cameras":[
+                    {"annotationFile":str(studio.annotation_json_path.relative_to(self._ensure_output_session_dir()))
+                     if studio.annotation_json_path.is_relative_to(self._ensure_output_session_dir()) else str(studio.annotation_json_path),
+                     "sharedIds":[row["aligned_annotation_id"] for row in doc.get("annotations",[]) if row.get("aligned_annotation_id")]}
+                    for studio, _, doc, _ in staged]}, self._ensure_output_session_dir() / "sharedAnnotations.json")
             rollback.pop_all()
         for studio, state, document, _ in staged:
             studio.annotation_state = state

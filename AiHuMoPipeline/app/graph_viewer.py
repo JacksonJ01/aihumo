@@ -43,6 +43,9 @@ ARROW_FRAME_STEPS = {
 
 
 def review_metadata(parquet_path: Path) -> dict:
+    if parquet_path.name == "features.parquet":
+        sidecar = parquet_path.with_name("metadata.json")
+        return load_json(sidecar) if sidecar.exists() else {}
     name = parquet_path.stem.removesuffix("_features") + "_metadata.json"
     sidecars = (parquet_path.parent.parent / "metadata" / name, parquet_path.with_name(name))
     return next((load_json(candidate) for candidate in sidecars if candidate.is_file()), {})
@@ -396,6 +399,8 @@ class InteractiveGraphViewer(ReviewWindow):
             Path(self.metadata["annotation_suggestions"])
             if self.metadata.get("annotation_suggestions") else None
         )
+        if self.parquet_path.name == "features.parquet":
+            suggestions_path = self.parquet_path.with_name("predictions.json")
         try:
             try:
                 stat = path.stat()
@@ -592,10 +597,16 @@ def open_graph_viewer(parent=None, *, video_path=None, parquet_path=None, frame:
                       annotation_json_path=None):
     if video_path is None:
         video_path, _ = QFileDialog.getOpenFileName(
-            parent, "Select processed skeleton video", "", "Video Files (*.mp4 *.mov *.avi *.mkv);;All Files (*)",
+            parent, "Open recording", str(getattr(parent, "processed_root", "")), "Recording (*.mp4 *.mov *.avi *.mkv *.parquet *.json);;All Files (*)",
         )
         if not video_path:
             return None
+    from aihumo.recordings import companions
+    pair = companions(video_path)
+    if pair and parquet_path and Path(parquet_path).resolve() != pair[1].resolve():
+        raise ValueError("The selected feature table belongs to another recording.")
+    if pair:
+        video_path, parquet_path, _, annotation_json_path = pair
     video_path = Path(video_path)
     if parquet_path is None:
         recording = video_path.stem.removesuffix("_skeleton")

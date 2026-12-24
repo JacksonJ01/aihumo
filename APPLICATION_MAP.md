@@ -34,24 +34,11 @@ All user-owned files that are still needed must be placed in their canonical
 application location before the old location is removed. After verification,
 empty migration directories are removed.
 
-AIHuMo Pipeline data is kept directly under `AiHuMoPipeline/data/` with this
-layout:
-
-```text
-data/
-  Mode0/A/
-  Mode0/B/
-  Mode1/A/
-  Mode1/B/
-  Mode2/
-  Mode3/
-  Mode4/
-  Mode5/
-```
-
-Mode 0 remains the canonical owner of processing results. Participant,
-session, and video folders are created beneath the relevant mode branch with
-collision-free identifiers. No completed result is moved into another mode.
+The desktop recording library lives in `AiHuMoPipeline/data/<participant>/S####/V####/`.
+Open **Recordings** in AiHuMo Data Studio to find an original, launch processing,
+annotate, open graphs or browse the recording folder. Modes share the same files.
+Session alignment remains one level above the individual camera folders.
+See [recording storage](AiHuMoPipeline/docs/AIHUMO_PIPELINE_RULEBOOK.md#recording-storage).
 
 ## AIHM Workspace
 
@@ -108,6 +95,8 @@ resource/progress reporting.
 
 - Desktop workflow: `app/mode0_process.py`, `app/mode0_batch.py`,
   `app/preflight.py`, `app/processing_resume.py`.
+- Optional angular travel: `src/aihumo/motionTravel.py` accumulates absolute
+  anatomical angle changes in degrees without bridging missing frames.
 - Processing core: `src/aihumo/processing.py`, `pose.py`, `features.py`,
   `geometry.py`, `tracking.py`, `tracking_quality.py`, `quality.py`, and
   `annotation_suggestions.py`.
@@ -124,7 +113,11 @@ processing is a navigation action, not a file move.
 
 Mode 1A annotates one processed recording. Mode 1B aligns and annotates exactly
 two cameras from the same participant/session. Human annotations remain
-authoritative; Mode 0 suggestions are accepted, edited, or rejected explicitly.
+authoritative. The managed library keeps generated proposals and decisions
+in `predictions.json` and human rows in `annotations.json`. Only explicit
+acceptance or editing promotes a proposal. Other intervals cannot overwrite
+an explicit Activity target. Regression cases live in
+`AiHuMoPipeline/tests/test_reviewIntegrity.py` and `tests/test_humo_rules.py`.
 
 - `app/mode1_annotation.py` owns single-video annotation, bounded playback,
   annotation editing, deterministic hierarchy display, and session completion.
@@ -135,6 +128,11 @@ authoritative; Mode 0 suggestions are accepted, edited, or rejected explicitly.
   graph navigation.
 - `src/aihumo/annotations.py`, `alignment.py`, `reps.py`, and `rep_detection.py`
   provide annotation, timing, and repetition logic.
+- **Analyze Automatically** selects the learned `denseReview.py` model or the
+  experimental `humoRules.py` calculus rules. `scripts/analyzeMovement.py` runs
+  the worker, `denseStream.py` bounds long recordings, and
+  `app/suggestion_review.py` presents pending proposals. See `HuMoAI/README.md`
+  for scope and validation limits.
 
 ### Mode 2 — Interactive Graph Viewer
 
@@ -164,13 +162,15 @@ model research.
   comparison, and tracking-quality investigation.
 - `src/aihumo/movement_encoding.py`, `exercise_mapping.py`,
   `exercise_library.py`, and `dataset_builder.py` create and organize versioned
-  numerical representations.
+  numerical representations. Re-exporting reconciles edits and removals for
+  each source and reports untracked or unusable repetitions.
 
 ### Mode 5 — Record & Analyze and Run Model
 
 Mode 5 records a camera source and hands the finalized recording to canonical
-Mode 0 processing, or runs a compatible trained model when one is available.
-Live capture does not create a second feature pipeline.
+Mode 0 processing. Run Model currently shows an informational dialog.
+Capture supports Compact MP4 and optional lossless RGB recording through
+FFmpeg. Both use the same feature pipeline.
 
 - `app/live_capture.py` owns preview, recording, finalization, and the handoff
   to Mode 0.
@@ -339,5 +339,19 @@ must remain in the app that owns it.
   in their own runtime locations and must not be mixed into pipeline source.
 
 New pipeline output follows the logical pattern
-`data/Mode{number}{variant}/{participant}/S####/V####`, with
+`data/{participant}/S####/V####`, with
 collision-free identifiers and legacy discovery retained.
+
+### AiHuMo desktop automatic review
+The local AIHM Workspace launcher is main.py using .venv/Scripts/python.exe.
+AIHM_Workspace/main_hub.py opens AiHuMoPipeline/app/AIHuMoDataStudio.py,
+then app/mode1_annotation.py runs scripts/analyzeMovement.py in a worker process.
+AiHuMoPipeline/src/aihumo/denseReview.py handles inference with the local
+assets/denseReview model and schema. Tests live in AiHuMoPipeline/tests/test_dense_review.py
+and test_motion_audit.py. The external research directory is optional for archival
+experiments. The desktop path does not load code or weights from it.
+
+### Web and mobile automatic review
+
+MainWebApp/app/workouts/annotation/annotation-studio.tsx owns accepted intervals.
+MainWebApp/components/pose/studio-review.tsx and lib/studio-proposals.ts provide local motion proposals and desktop JSON import. The optional loopback-only app/api/studio/dense/route.ts invokes AiHuMoPipeline/scripts/browserReview.py. Test references are MainWebApp/tests/studio-proposals.test.mjs and studio-review-webkit.mjs.

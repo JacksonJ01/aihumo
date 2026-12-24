@@ -36,6 +36,10 @@ Applications ──> shared settings and explicit contracts
 Vide Code ──> reads selected project roots/manifests; does not rewrite source
 ```
 
+Mode 1 can run the optional HuMoAI rules adapter or the dense model against
+recording features. Both write pending review proposals. Human annotations
+remain separate and authoritative. HuMoAI rules are experimental.
+
 Mode 0 artifacts remain in Mode 0 after successful validation. Modes 1–5
 reference those immutable inputs and save their own additions in their own mode
 branches. No mode takes ownership by moving another mode's files.

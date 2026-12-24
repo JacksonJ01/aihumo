@@ -8,6 +8,13 @@ WorkspaceRoot = Path(__file__).resolve().parent.parent
 if str(WorkspaceRoot) not in sys.path:
     sys.path.insert(0, str(WorkspaceRoot))
 
+if __package__:
+    from .workspaceBootstrap import bindWorkspacePackage
+else:
+    from workspaceBootstrap import bindWorkspacePackage
+
+bindWorkspacePackage()
+
 from AiHMapps.AIHM_Workspace.main import main
 
 

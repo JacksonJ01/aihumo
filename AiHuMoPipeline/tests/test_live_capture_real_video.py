@@ -25,11 +25,9 @@ from aihumo.processing import process_video
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PIPELINE_DATA_ROOT = PROJECT_ROOT / "data"
-VIDEO_ID = "926EECCE-2964-4AC0-A348-29F38035B49E"
-DEFAULT_SOURCE = PIPELINE_DATA_ROOT / "Mode0" / "A" / "Inputs" / "SirJax" / "S0005" / f"{VIDEO_ID}.mp4"
-DEFAULT_REFERENCE = (
-    PIPELINE_DATA_ROOT / "Mode0" / "A" / "SirJax" / "S0001" / "V0001" / "parquet"
-)
+VIDEO_ID = os.environ.get("AIHUMO_LIVE_QA_VIDEO_ID", "V0001")
+DEFAULT_REFERENCE = PIPELINE_DATA_ROOT / os.environ.get("AIHUMO_LIVE_QA_PARTICIPANT", "QA") / "S0005" / "V0001"
+DEFAULT_SOURCE = DEFAULT_REFERENCE / "original.mp4"
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("AIHUMO_RUN_LIVE_VIDEO_QA") != "1",
@@ -118,7 +116,20 @@ def _comparison_report(
     angle_derived_correlations = _column_correlations(
         ref_features, new_features, angle_derived_columns
     )
+    for table in (ref_landmarks, new_landmarks, ref_features, new_features):
+        np.testing.assert_array_equal(table["frame_id"], ref_features["frame_id"])
+        assert np.all(np.diff(table["timestamp_s"]) > 0)
+    for landmarks, features in ((ref_landmarks, ref_features), (new_landmarks, new_features)):
+        np.testing.assert_allclose(landmarks["timestamp_s"], features["timestamp_s"], rtol=0, atol=1e-6)
+    movement = {}
+    for group, prefix in (("velocity", "review_omega_"), ("acceleration", "review_alpha_")):
+        cols = [c for c in angle_derived_columns if c.startswith(prefix)]
+        values = _column_correlations(ref_features, new_features, cols)
+        assert values, f"No comparable {group} traces"
+        movement[group + "MedianCorrelation"] = float(np.median(values))
     return {
+        **movement,
+        "maxClockDifferenceMs": float((ref_features.timestamp_s - new_features.timestamp_s).abs().max() * 1000),
         "reference_landmark_rows": int(len(ref_landmarks)),
         "actual_landmark_rows": int(len(new_landmarks)),
         "reference_feature_rows": int(len(ref_features)),
@@ -202,6 +213,7 @@ def test_s005_prerecorded_video_matches_live_recording_pipeline():
             recording_path,
             preview_callback=capture_preview,
             preview_interval_frames=100,
+            lossless=os.environ.get("AIHUMO_LIVE_QA_LOSSLESS") == "1",
         )
     dialog.status.setText(
         f"Recording finalized · {capture_result.frames_written:,} frames at {capture_result.fps:.3f} FPS"
@@ -232,7 +244,7 @@ def test_s005_prerecorded_video_matches_live_recording_pipeline():
         model_path=PROJECT_ROOT / "full_model" / "pose_landmarker_full.task",
         cfg=config,
         identifiers={
-            "participant_id": "SirJax",
+            "participant_id": os.environ.get("AIHUMO_LIVE_QA_PARTICIPANT", "QA"),
             "session_id": "QA_LIVE_S005",
             "video_id": VIDEO_ID,
             "camera_id": "prerecorded_live_source",
@@ -249,6 +261,11 @@ def test_s005_prerecorded_video_matches_live_recording_pipeline():
 
     reference_landmarks = reference_root / f"{VIDEO_ID}_landmarks.parquet"
     reference_features = reference_root / f"{VIDEO_ID}_features.parquet"
+    if (reference_root / "features.parquet").is_file():
+        reference_landmarks = reference_root / "landmarks.parquet"
+        reference_features = reference_root / "features.parquet"
+    if not reference_landmarks.exists() or not reference_features.exists():
+        raise FileNotFoundError("Process the S0005 original in Mode 0 before running live comparison QA.")
     report = _comparison_report(
         reference_landmarks,
         reference_features,
@@ -291,3 +308,7 @@ def test_s005_prerecorded_video_matches_live_recording_pipeline():
     assert report["landmark_dynamic_column_median_correlation"] >= 0.90
     assert report["base_joint_angle_dynamic_column_median_correlation"] >= 0.80
     assert report["base_joint_angle_columns_above_0_70_fraction"] >= 0.70
+    if os.environ.get("AIHUMO_LIVE_QA_LOSSLESS") == "1":
+        assert report["velocityMedianCorrelation"] >= 0.95
+        assert report["accelerationMedianCorrelation"] >= 0.95
+        assert report["maxClockDifferenceMs"] < 1000 / capture_result.fps

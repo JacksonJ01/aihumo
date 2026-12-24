@@ -107,7 +107,7 @@ def test_live_capture_dialog_exposes_post_analysis_view_choice(qt_app, tmp_path)
         assert dialog.splitter.count() == 2
         assert dialog.media_viewport.content is dialog.preview
         assert Path(dialog.output_edit.text()) == (
-            tmp_path / "data" / "processed" / "Mode5" / "A" / "S0001"
+            tmp_path / "data" / "processed" / "Mode5" / "S0001"
             / "recordings" / "live_0001.mp4"
         )
         assert dialog.graph_variant == "2d"
@@ -151,3 +151,24 @@ def test_launcher_hands_recording_to_canonical_mode_zero(qt_app, tmp_path, monke
     finally:
         home.close()
 
+
+
+def testLibraryCamera(qt_app, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.live_capture.cv2.VideoCapture", _FakeCapture)
+    monkeypatch.setattr("app.live_capture.cv2.VideoWriter", _FakeWriter)
+    store = PreferenceStore(tmp_path / "settings.json")
+    store.save(replace(store.values, default_participant="Tester"))
+    (tmp_path / "recordingLibrary.json").write_text('{"version":1}')
+    dialog = LiveCaptureDialog(preferences=store,output_root=tmp_path)
+    dialog.recorder.open_camera(2)
+    dialog.latest_frame = dialog.recorder.read()
+    try:
+        for session in ("S0001","S0002"):
+            dialog.toggle_recording()
+            dialog.toggle_recording()
+            folder = tmp_path/"Tester"/session/"V0001"
+            assert dialog.recorded_path == folder/"original.mp4"
+            assert (folder/"recording.json").is_file()
+    finally:
+        dialog.recorder.close_camera()
+        dialog.close()

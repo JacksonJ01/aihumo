@@ -1,6 +1,7 @@
 """Human review controls for non-authoritative Mode 0 annotation proposals."""
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -41,8 +42,8 @@ class SuggestionReviewDialog(QDialog):
         filters = QHBoxLayout()
         self.layer = QComboBox()
         self.layer.addItem("All layers", "")
-        for value in ("activity_state", "set", "rep", "phase", "form_interval"):
-            self.layer.addItem(value.replace("_", " ").title(), value)
+        for value in ("activity_state", "set", "rep", "phase", "form_interval", "general"):
+            self.layer.addItem("Other" if value == "general" else value.replace("_", " ").title(), value)
         self.pending_only = QCheckBox("Pending only")
         self.pending_only.setChecked(True)
         self.uncertain_first = QCheckBox("Uncertain first")
@@ -94,7 +95,7 @@ class SuggestionReviewDialog(QDialog):
             and (not self.pending_only.isChecked() or item.get("review_status", "pending") == "pending")
         ]
         if self.uncertain_first.isChecked():
-            rows.sort(key=lambda item: (float(item.get("confidence", 0.0)), item.get("start_time_s", 0.0)))
+            rows.sort(key=lambda item: (float(item.get("confidence") or 0.0), item.get("start_time_s", 0.0)))
         else:
             rows.sort(key=lambda item: (item.get("start_time_s", 0.0), item.get("annotation_layer", "")))
         return rows
@@ -104,16 +105,18 @@ class SuggestionReviewDialog(QDialog):
         self.table.setRowCount(len(rows))
         for row_index, row in enumerate(rows):
             values = (
-                str(row.get("annotation_layer", "")).replace("_", " ").title(),
+                "Other" if row.get("annotation_layer") == "general" else str(row.get("annotation_layer", "")).replace("_", " ").title(),
                 str(row.get("suggested_label", "")),
                 f"{row.get('start_frame')}–{row.get('end_frame')}",
                 f"{float(row.get('start_time_s', 0.0)):.3f}–{float(row.get('end_time_s', 0.0)):.3f} s",
-                f"{float(row.get('confidence', 0.0)):.0%}",
+                "—" if row.get("confidence") is None else f"{float(row['confidence']):.0%}",
                 str(row.get("detection_method", "")),
                 str(row.get("review_status", "pending")).title(),
             )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
+                if row.get("ruleEvidence"):
+                    item.setToolTip(json.dumps(row["ruleEvidence"], indent=2))
                 item.setData(Qt.ItemDataRole.UserRole, row.get("suggestion_id"))
                 self.table.setItem(row_index, column, item)
         self.table.resizeColumnsToContents()

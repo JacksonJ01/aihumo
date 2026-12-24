@@ -20,7 +20,7 @@ from aihumo.storage import load_json, save_arrow_parquet_atomic
 
 def prepare_viewer_features(path: Path, video: Path, config: dict, *, distance_only: bool = False) -> tuple[int, Path | None]:
     path = path.resolve(strict=True)
-    if not path.name.endswith("_features.parquet"):
+    if path.name != "features.parquet" and not path.name.endswith("_features.parquet"):
         raise ValueError("Choose the recording's existing *_features.parquet file.")
     if not video.is_file():
         raise FileNotFoundError(video)
@@ -40,7 +40,7 @@ def prepare_viewer_features(path: Path, video: Path, config: dict, *, distance_o
             raise ValueError("Could not read the skeleton video's dimensions.")
     finally:
         capture.release()
-    metadata_name = path.stem.removesuffix("_features") + "_metadata.json"
+    metadata_name = "metadata.json" if path.name == "features.parquet" else path.stem.removesuffix("_features") + "_metadata.json"
     sidecars = (path.parent.parent / "metadata" / metadata_name, path.with_name(metadata_name))
     metadata = next((load_json(sidecar) for sidecar in sidecars if sidecar.is_file()), {})
     expected = metadata.get("resolution", {})

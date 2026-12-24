@@ -94,6 +94,9 @@ class QualityReviewDialog(QDialog):
     def _annotation_summary(parquet_path: Path) -> dict[str, object]:
         annotation_dir = parquet_path.parent.parent / "annotations"
         preferred = annotation_dir / parquet_path.name.replace("_features.parquet", "_annotations.json")
+        if parquet_path.name == "features.parquet":
+            preferred = parquet_path.with_name("annotations.json")
+            annotation_dir = parquet_path.parent
         candidates = [preferred] if preferred.is_file() else sorted(annotation_dir.glob("*_annotations.json"))
         if not candidates:
             return {"path": None, "count": 0, "reps": 0, "status": "missing"}

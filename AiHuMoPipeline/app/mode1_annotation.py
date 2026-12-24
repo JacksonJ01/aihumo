@@ -40,7 +40,7 @@ from aihumo.annotations import (
 from aihumo.config import load_config
 from aihumo.features import CROSS_MEAN_PREFIX, LEGACY_ANGLE_PREFIX, MEAN_ANGLE_PREFIX, PROJECTED_ANGLE_PREFIX, TORSO_ANGLE_PREFIX, WORLD_ANGLE_PREFIX
 from aihumo.rep_detection import RepDetector, save_rep_suggestions
-from aihumo.annotation_suggestions import update_suggestion_review
+from aihumo.annotation_suggestions import update_suggestion_review, setupProposal
 from aihumo.movement_encoding import EncodingConfig, export_movement_encodings
 from aihumo.exercise_mapping import ExerciseRegistry, rank_exercises
 from aihumo.storage import annotation_json_for_features, load_json, save_json_atomic
@@ -808,7 +808,7 @@ class AnnotationStudio(ReviewWindow):
             rep_summary_stem = f"{rep_summary_stem}_rep_summary"
         self.rep_summary_path = self.annotation_json_path.with_name(rep_summary_stem + ".json")
         metadata_name = self.parquet_path.stem.replace("_features", "_metadata") + ".json"
-        standard_sidecar = self.parquet_path.parent.parent / "metadata" / metadata_name
+        standard_sidecar = self.parquet_path.with_name("metadata.json") if self.parquet_path.name == "features.parquet" else self.parquet_path.parent.parent / "metadata" / metadata_name
         if metadata_path:
             self.metadata_path = Path(metadata_path)
         elif standard_sidecar.is_file():
@@ -833,6 +833,11 @@ class AnnotationStudio(ReviewWindow):
             else self.parquet_path.parent.parent / "metadata" /
             (self.parquet_path.stem.replace("_features", "_annotation_suggestions") + ".json")
         )
+        if self.parquet_path.name == "features.parquet":
+            self.suggestions_path = self.parquet_path.with_name("predictions.json")
+            self.rep_summary_path = self.parquet_path.with_name("repSummary.json")
+        if self.suggestions_path.resolve() == self.annotation_json_path.resolve():
+            raise ValueError("Predictions and human annotations must use separate JSON files.")
         self._suggestion_document: dict | None = None
         self._suggestion_dialog: SuggestionReviewDialog | None = None
         self._active_suggestion_id: str | None = None
@@ -935,62 +940,20 @@ class AnnotationStudio(ReviewWindow):
         return document
 
     def _add_initial_setup_interval_if_untracked(self) -> None:
-        """Create a non-destructive setup interval for a brand-new session.
-
-        This is deliberately conservative: it only runs when there are no
-        annotations yet and the first 340 frames contain no detected pose.
-        It records setup as ``general``/``idle`` (shown as ``Other interval``)
-        so it never claims that the participant was exercising. Sparse pose
-        positives below 10% of the first 340 frames are treated as setup noise.
-        Existing annotation files are never rewritten by this helper.
-        """
-        if self.annotation_state is None or self.annotation_state.annotations:
+        """Offer uncertain setup for review without inventing a human label."""
+        if self._embedded:
             return
-        if len(self.dataframe) == 0:
+        proposal = setupProposal(self.dataframe)
+        if proposal is None:
             return
-        pose_column = "pose_present"
-        sample_end = min(340, len(self.dataframe))
-        if pose_column in self.dataframe.columns:
-            detected = pd.to_numeric(
-                self.dataframe[pose_column].iloc[:sample_end], errors="coerce"
-            ).fillna(0).astype(bool)
-            # A handful of isolated MediaPipe positives during camera setup
-            # are not stable participant coverage.  Require meaningful
-            # coverage before deciding that this is already an exercise
-            # interval; this avoids turning setup false positives into an
-            # Activity interval.
-            detected_fraction = float(detected.mean()) if sample_end else 0.0
-            if detected_fraction >= 0.10:
+        try:
+            document = self._load_suggestions() or {"schema_version": "1.0", "suggestions": []}
+            if any(item["suggestion_id"] == proposal["suggestion_id"] for item in document["suggestions"]):
                 return
-        else:
-            # Without an explicit detection flag we cannot infer that the
-            # person was absent, so leave the new session empty for review.
-            return
-        end_frame = min(339, len(self.dataframe) - 1)
-        if end_frame < 0:
-            return
-        start_time = float(self._row_for_frame(0)["timestamp_s"])
-        end_time = float(self._row_for_frame(end_frame)["timestamp_s"])
-        self.annotation_state.add({
-            "annotation_id": self.annotation_state.next_annotation_id(),
-            "segment_id": self.annotation_state.next_segment_id(),
-            "annotation_type": "general",
-            "start_frame": 0,
-            "end_frame": end_frame,
-            "start_time_s": start_time,
-            "end_time_s": end_time,
-            "duration_s": max(0.0, end_time - start_time),
-            "activity_state": "idle",
-            "exercise": None,
-            "set_id": None,
-            "rep_id": None,
-            "phase": "none",
-            "form_label": "unlabeled",
-            "issue_type": [],
-            "error_category": [],
-            "affected_joints": [],
-            "notes": "Automatic setup interval: no pose detected in the first 340 frames.",
-        })
+            document["suggestions"].append(proposal)
+            save_json_atomic(document, self.suggestions_path)
+        except (OSError, ValueError, KeyError):
+            LOGGER.exception("Could not record the optional setup suggestion")
 
     @property
     def annotations(self) -> list[dict]:
@@ -1020,6 +983,14 @@ class AnnotationStudio(ReviewWindow):
             header.addWidget(self.settings_button)
         self.workspace_label = QLabel("Mode 1 Annotation Studio")
         header.addWidget(self.workspace_label, 1)
+        if self.parquet_path.name == "features.parquet":
+            from PyQt6.QtGui import QDesktopServices
+            from PyQt6.QtCore import QUrl
+            folder = self.parquet_path.parent
+            button = QPushButton("Open folder")
+            button.setToolTip(str(folder))
+            button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))))
+            header.addWidget(button)
         self.frame_spin = QSpinBox()
         self.frame_spin.setRange(0, max(0, self.total_frames - 1))
         self.frame_spin.valueChanged.connect(self.goto_frame)
@@ -1197,6 +1168,7 @@ class AnnotationStudio(ReviewWindow):
         table_header.setFillWidth(True)
         table_header.addWidget(QLabel("Temporal annotations"), 1)
         self.review_suggestions_button = QPushButton("Review suggestions…", clicked=self.open_suggestion_review)
+        table_header.addWidget(QPushButton("Analyze Automatically", clicked=self.analyzeAutomatically))
         table_header.addWidget(self.review_suggestions_button)
         self.map_exercise_button = QPushButton("Suggest exercise…", clicked=self.open_exercise_mapping)
         self.map_exercise_button.setToolTip("Rank existing exercise IDs using saved trajectories and distances. Results remain provisional.")
@@ -1321,6 +1293,89 @@ class AnnotationStudio(ReviewWindow):
             if document is not None else "No Mode 0 annotation suggestion file was found for this recording."
         )
 
+    def analyzeAutomatically(self):
+        """Analyze outside the UI process. Merge only completed proposals."""
+        import tempfile
+        from PyQt6.QtCore import QProcess
+        from PyQt6.QtWidgets import QVBoxLayout
+        worker = Path(__file__).resolve().parents[1] / "scripts/analyzeMovement.py"
+        if not worker.is_file() or getattr(sys, "frozen", False):
+            QMessageBox.warning(self, "AiHuMo analysis unavailable", str(worker))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Analyze Automatically")
+        layout = QVBoxLayout(dialog)
+        message = QLabel("Review proposals before accepting. Exercise names are attached to sets.\nForm flags require manual review.")
+        layout.addWidget(message)
+        methodChoice = QComboBox()
+        methodChoice.addItem("Dense research model", "dense")
+        methodChoice.addItem("HuMoAI calculus rules (experimental)", "humo")
+        layout.addWidget(QLabel("Analysis method"))
+        layout.addWidget(methodChoice)
+        choices = {}
+        for key, label in (("activity_state","Activity"), ("exercise","Exercise"), ("set","Sets"),
+                           ("rep","Repetitions"), ("phase","Phases"), ("form","Form review")):
+            check = QCheckBox(label)
+            check.setChecked(True)
+            choices[key] = check
+            layout.addWidget(check)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        layout.addWidget(buttons)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        if not dialog.exec():
+            return
+        selected = [k for k,v in choices.items() if v.isChecked()]
+        if not selected:
+            return
+        if "exercise" in selected and "set" not in selected:
+            selected.append("set")
+        size = [int(self.cap.get(prop)) for prop in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT)]
+        if min(size) <= 0:
+            QMessageBox.warning(self, "Analysis unavailable", "Cannot verify video dimensions.")
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            result = Path(folder) / "proposals.json"
+            progress = QDialog(self)
+            progress.setWindowTitle("Analyzing movement")
+            box = QVBoxLayout(progress)
+            box.addWidget(QLabel("Checking poses and building review suggestions..."))
+            box.addWidget(QPushButton("Cancel", clicked=progress.reject))
+            process = QProcess(progress)
+            process.finished.connect(lambda *_: progress.accept())
+            method = methodChoice.currentData()
+            methodName = "HuMoAI rules v1" if method == "humo" else "Dense research v2"
+            process.start(sys.executable, [str(worker),str(self.parquet_path),*map(str,size),str(result),",".join(selected),method])
+            if not process.waitForStarted():
+                QMessageBox.warning(self, "Analysis unavailable", process.errorString())
+                return
+            if process.state()!=QProcess.ProcessState.NotRunning and not progress.exec():
+                process.kill()
+                process.waitForFinished()
+                return
+            if process.exitCode() or not result.is_file():
+                QMessageBox.warning(self, "Analysis failed", bytes(process.readAllStandardError()).decode(errors="replace")[-700:])
+                return
+            try:
+                newRows = load_json(result)["suggestions"]
+                document = self._load_suggestions() or {"schema_version":"1.0","suggestions":[]}
+                selectedLayers = set(selected)
+                if "form" in selectedLayers:
+                    selectedLayers.add("form_interval")
+                keep = [r for r in document["suggestions"] if r.get("detection_method") != methodName
+                        or r.get("review_status") != "pending" or r.get("annotation_layer") not in selectedLayers]
+                known = {r["suggestion_id"] for r in keep}
+                document["suggestions"] = keep + [r for r in newRows if r["suggestion_id"] not in known]
+                save_json_atomic(document, self.suggestions_path)
+            except (OSError, KeyError, ValueError) as exc:
+                QMessageBox.warning(self, "Unable to save suggestions", str(exc))
+                return
+        self._refresh_suggestion_button()
+        if not newRows:
+            QMessageBox.information(self, "Analysis", "No qualifying intervals. Previous pending proposals for these options were cleared. Review decisions were kept.")
+            return
+        self.open_suggestion_review()
+
     def open_suggestion_review(self) -> None:
         document = self._load_suggestions()
         if document is None:
@@ -1382,10 +1437,21 @@ class AnnotationStudio(ReviewWindow):
         context, _ = self._context_for_frame(start_frame)
         activity_state = (
             str(suggestion.get("suggested_label"))
-            if layer == "activity_state" and suggestion.get("suggested_label") in ACTIVITY_STATES
+            if layer in {"activity_state", "general"} and suggestion.get("suggested_label") in ACTIVITY_STATES
             else context.get("activity_state") or "active"
         )
+        if suggestion.get("detection_method") in {"Dense research v2", "HuMoAI rules v1"} and layer != "activity_state":
+            activity_state = "active"
         exercise = suggestion.get("exercise_hint") or context.get("exercise") or self.metadata.get("exercise_hint")
+        isForm = layer == "form_interval"
+        setId = suggestion.get("set_id")
+        repId = suggestion.get("rep_id")
+        phase = suggestion.get("suggested_label") if layer == "phase" else "none"
+        if isForm:
+            exercise = context.get("exercise") or exercise
+            setId = context.get("set_id")
+            repId = context.get("rep_id")
+            phase = context.get("phase") or "none"
         return {
             "annotation_id": self.annotation_state.next_annotation_id(),
             "segment_id": self.annotation_state.next_segment_id(),
@@ -1400,22 +1466,20 @@ class AnnotationStudio(ReviewWindow):
                 self.metadata.get("camera_angle") or self.metadata.get("viewpoint") or "N/A"
                 if layer == "activity_state" else None
             ),
-            "exercise": exercise if layer in {"set", "rep", "phase"} else None,
-            "set_id": (
-                int(suggestion.get("set_id")) if suggestion.get("set_id") is not None
-                else context.get("set_id")
-            ) if layer in {"set", "rep", "phase"} else None,
-            "rep_id": (
-                int(suggestion.get("rep_id")) if suggestion.get("rep_id") is not None
-                else context.get("rep_id")
-            ) if layer in {"rep", "phase"} else None,
-            "phase": suggestion.get("suggested_label") if layer == "phase" else "none",
+            "exercise": exercise if layer in {"set", "rep", "phase", "form_interval"} else None,
+            "set_id": (int(setId) if setId is not None else context.get("set_id"))
+                      if layer in {"set", "rep", "phase", "form_interval"} else None,
+            "rep_id": (int(repId) if repId is not None else context.get("rep_id"))
+                      if layer in {"rep", "phase", "form_interval"} else None,
+            "phase": phase,
             "form_label": "unlabeled",
             "form_score": None,
             "issue_type": [],
             "error_category": [],
             "affected_joints": [],
-            "notes": f"Accepted Mode 0 suggestion {suggestion.get('suggestion_id')}",
+            "suggestionId": suggestion["suggestion_id"],
+            "review_status": "accepted",
+            "notes": f"Accepted {suggestion.get('detection_method', 'Mode 0')} suggestion {suggestion.get('suggestion_id')} {suggestion.get('suggested_label', '')}",
         }
 
     def _save_suggestion_status(
@@ -1455,6 +1519,12 @@ class AnnotationStudio(ReviewWindow):
     def _accept_suggestion(self, suggestion: dict) -> bool:
         if suggestion.get("review_status", "pending") != "pending":
             return False
+        # A previous acceptance may have committed the human JSON before the
+        # separate review-state write failed. Repair that link without duplicating it.
+        prior = next((item for item in self.annotations
+                      if item.get("suggestionId") == suggestion["suggestion_id"]), None)
+        if prior is not None:
+            return self._save_suggestion_status(suggestion["suggestion_id"], prior.get("review_status", "accepted"), values=prior)
         values = self._suggestion_values(suggestion)
         try:
             if not self._commit_annotation(values):
@@ -1464,8 +1534,7 @@ class AnnotationStudio(ReviewWindow):
             return False
         self.refresh_annotation_table(select_annotation_id=values["annotation_id"])
         self._refresh_summary()
-        self._save_suggestion_status(str(suggestion["suggestion_id"]), "accepted", values=values)
-        return True
+        return self._save_suggestion_status(str(suggestion["suggestion_id"]), "accepted", values=values)
 
     def _reject_suggestion(self, suggestion: dict) -> bool:
         return self._save_suggestion_status(str(suggestion["suggestion_id"]), "rejected")
@@ -1484,6 +1553,7 @@ class AnnotationStudio(ReviewWindow):
         self.editor_set_id.setValue(int(values.get("set_id") or 0))
         self.editor_rep_id.setValue(int(values.get("rep_id") or 0))
         self.editor_exercise_selector.set_value(values.get("exercise"))
+        self.editor_phase.setCurrentIndex(max(0, self.editor_phase.findData(values.get("phase"))))
         self.editor_notes.setPlainText(values["notes"])
         self.editor_range_label.setText(
             f"Reviewing suggestion {self._active_suggestion_id}: frames {values['start_frame']}–{values['end_frame']}. "
@@ -1549,6 +1619,8 @@ class AnnotationStudio(ReviewWindow):
             participant_output_ancestor(self.annotation_json_path, "1A")
             or self.parquet_path.parent.parent.parent
         )
+        if self.parquet_path.name == "features.parquet":
+            processed_root = self.parquet_path.parent / "exports"
         dialog = TrimSubVideosDialog(
             video_path=self.video_path,
             features_path=self.parquet_path,
@@ -2154,6 +2226,10 @@ class AnnotationStudio(ReviewWindow):
         if layer == "phase" and values["rep_id"] is None:
             QMessageBox.warning(self, "Phase needs a repetition", "Choose the parent set and repetition before saving a phase.")
             return
+        if self._active_suggestion_id is not None:
+            values.update(suggestionId=self._active_suggestion_id, review_status="edited")
+        elif existing:
+            values["review_status"] = "edited"
         try:
             if self._commit_annotation(values, existing):
                 suggestion_id = self._active_suggestion_id
@@ -2748,31 +2824,34 @@ class AnnotationStudio(ReviewWindow):
         result = QMessageBox.question(self, "Complete annotation session", message)
         if result != QMessageBox.StandardButton.Yes:
             return
+        previousStatus = self.annotation_state.status
         self.annotation_state.status = "completed"
-        if self._persist_annotations(show_error=True):
+        if not self._persist_annotations(show_error=True):
+            self.annotation_state.status = previousStatus
             self._refresh_summary()
-            self.annotation_status.setText("Annotation session marked complete.")
-            if self.generate_movement_encoding.isChecked():
-                try:
-                    result = export_movement_encodings(
-                        self.parquet_path,
-                        self.annotation_json_path,
-                        config=EncodingConfig(sample_points=32, feature_group="angles_distances_motion"),
-                    )
-                    self.annotation_status.setText(
-                        "Annotation session marked complete. "
-                        f"Movement Atlas updated ({result['encoding_count']} encoding(s))."
-                    )
-                except Exception as exc:
-                    # Completion is authoritative and must not be rolled back
-                    # because a derived Mode 4 export failed.
-                    LOGGER.exception("Movement encoding export failed after completion")
-                    QMessageBox.warning(
-                        self,
-                        "Movement encoding warning",
-                        "The annotation session was completed, but the optional Mode 4 export failed.\n\n"
-                        f"{type(exc).__name__}: {exc}",
-                    )
+            return
+        self._refresh_summary()
+        self.annotation_status.setText("Annotation session marked complete.")
+        if self.generate_movement_encoding.isChecked():
+            try:
+                result = export_movement_encodings(
+                    self.parquet_path,
+                    self.annotation_json_path,
+                    config=EncodingConfig(sample_points=32, feature_group="angles_distances_motion"),
+                )
+                message = f"Session complete. Movement Atlas updated ({result['encoding_count']} encodings)."
+                skipped = result.get("excluded", [])
+                if skipped:
+                    message += f" Excluded {len(skipped)} entries. {skipped[0]['annotation_id']} — {skipped[0]['reason']}."
+                self.annotation_status.setText(message)
+            except Exception as exc:
+                # A derived export failure cannot undo a successful authoritative save.
+                LOGGER.exception("Movement encoding export failed after completion")
+                QMessageBox.warning(
+                    self, "Movement encoding warning",
+                    "The annotation session was completed, but the optional Mode 4 export failed.\n\n"
+                    f"{type(exc).__name__}: {exc}",
+                )
 
     def analyze_current_active_segment(self):
         self.playback.pause()
@@ -2889,14 +2968,22 @@ def open_annotation_studio(parent=None, video_path=None, parquet_path=None, *,
                            output_root: str | Path | None = None):
     if video_path is None:
         start_dir = getattr(getattr(preferences, "values", None), "default_skeleton_directory", "") or ""
-        video_path, _ = QFileDialog.getOpenFileName(parent, "Select processed skeleton video", start_dir, "Video Files (*.mp4 *.mov *.avi *.mkv);;All Files (*)")
+        video_path, _ = QFileDialog.getOpenFileName(parent, "Open recording", start_dir or str(output_root or ""), "Recording (*.mp4 *.mov *.avi *.mkv *.parquet *.json);;All Files (*)")
         if not video_path:
             return
+    from aihumo.recordings import companions
+    pair = companions(video_path)
+    if pair and parquet_path and Path(parquet_path).resolve() != pair[1].resolve():
+        raise ValueError("The selected feature table belongs to another recording.")
+    if pair:
+        video_path, parquet_path, metadata_path, annotation_json_path = pair
     if parquet_path is None:
         start_dir = getattr(getattr(preferences, "values", None), "default_features_directory", "") or ""
         parquet_path, _ = QFileDialog.getOpenFileName(parent, "Select feature Parquet", start_dir, "Parquet (*.parquet);;All Files (*)")
         if not parquet_path:
             return
+    if Path(parquet_path).name == "features.parquet" and annotation_json_path is None:
+        annotation_json_path = annotation_json_for_features(Path(parquet_path))
     if annotation_json_path is None:
         if output_root is not None:
             participant_id = _participant_id_for_features(parquet_path, metadata_path)

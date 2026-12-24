@@ -17,6 +17,7 @@ from typing import Any, Iterable, Mapping
 import numpy as np
 import pandas as pd
 
+from .annotations import isReviewedLabel
 from .exercise_library import get_exercise
 from .storage import load_json, save_json_atomic
 
@@ -121,8 +122,45 @@ def _fingerprint(parquet_path: Path, annotation: Mapping[str, Any], config: Enco
 def confirmed_repetitions(document: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(item) for item in document.get("annotations", [])
             if item.get("annotation_type") == "rep"
-            and str(item.get("review_status", "accepted")) not in {"rejected", "pending"}
+            and isReviewedLabel(item)
             and item.get("start_frame") is not None and item.get("end_frame") is not None]
+
+
+def recordingIdentity(document, row):
+    """Accept both current root fields and old metadata, never guess between conflicting IDs."""
+    identity = {}
+    for key in ("participant_id", "session_id", "video_id", "camera_id"):
+        values = {str(obj[key]).strip() for obj in (document, document.get("metadata") or {}, row)
+                  if obj.get(key) is not None and str(obj[key]).strip()}
+        if len(values) > 1:
+            raise ValueError(f"Conflicting {key} in annotation data.")
+        identity[key] = next(iter(values), None)
+    return identity
+
+
+def usableSegment(segment, first, last):
+    """Reject incomplete ranges and long pose gaps before interpolation."""
+    if len(segment) < 2 or len(segment) != last - first + 1:
+        raise ValueError("Incomplete repetition frame range")
+    if "frame_id" in segment and not np.array_equal(segment.frame_id, np.arange(first, last + 1)):
+        raise ValueError("Non-contiguous repetition frames")
+    if "pose_present" not in segment:
+        return segment
+    tracked = pd.to_numeric(segment.pose_present, errors="coerce").fillna(0).eq(1).to_numpy()
+    if tracked.mean() < 0.8:
+        raise ValueError("Less than 80% of the repetition is tracked")
+    if "timestamp_s" in segment:
+        times = segment.timestamp_s.to_numpy(float)
+        if not np.isfinite(times).all() or (np.diff(times) <= 0).any():
+            raise ValueError("Invalid repetition timestamps")
+        if np.max(np.diff(np.r_[times[0], times[tracked], times[-1]])) > 0.2 + 1e-8:
+            raise ValueError("Tracking gap exceeds 0.2 seconds")
+    elif np.max(np.diff(np.r_[-1, np.flatnonzero(tracked), len(segment)])) > 3:
+        raise ValueError("More than two missing frames without a clock")
+    if not tracked.all():
+        segment = segment.copy()
+        segment.loc[~tracked, feature_columns(segment.columns, FEATURE_GROUPS[-1])] = np.nan
+    return segment
 
 
 def encode_repetition(df: pd.DataFrame, annotation: Mapping[str, Any], config: EncodingConfig) -> tuple[np.ndarray, list[str]]:
@@ -131,8 +169,13 @@ def encode_repetition(df: pd.DataFrame, annotation: Mapping[str, Any], config: E
     columns = feature_columns(df.columns, config.feature_group)
     if not columns:
         raise ValueError(f"No saved columns match feature group {config.feature_group!r}")
-    values = df[columns].apply(pd.to_numeric, errors="coerce").interpolate(limit_direction="both").ffill().bfill().to_numpy(float)
+    measures = df[columns].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    if measures.notna().any(axis=1).mean() < 0.8:
+        raise ValueError("Less than 80% of frames have finite measurements")
+    values = measures.interpolate(limit_direction="both").to_numpy(float)
     sampled = _resample(values, config.sample_points)
+    if not np.any(sampled):
+        raise ValueError("All-zero encoding")
     scale = np.nanpercentile(np.abs(sampled), 75, axis=0)
     scale[~np.isfinite(scale) | (scale < 1e-8)] = 1.0
     return (sampled / scale).reshape(-1), columns
@@ -149,8 +192,19 @@ def export_movement_encodings(
     parquet_path = Path(parquet_path); annotation_path = Path(annotation_path)
     config = config or EncodingConfig()
     document = load_json(annotation_path)
+    if not isinstance(document.get("annotations"), list):
+        raise ValueError("Choose a reviewed annotation document, not generated predictions.")
+    identity = recordingIdentity(document, {})
     source = pd.read_parquet(parquet_path)
-    output = Path(output_dir) if output_dir else annotation_path.parent.parent / "movement_atlas"
+    for key, value in identity.items():
+        if value and key in source:
+            observed = set(source[key].dropna().astype(str).str.strip()) - {""}
+            if observed and observed != {value}:
+                raise ValueError(f"Feature table and annotations disagree on {key}.")
+    output = Path(output_dir) if output_dir else (
+        annotation_path.parent / "movementLibrary" if annotation_path.name == "annotations.json"
+        else annotation_path.parent.parent / "movement_atlas"
+    )
     output.mkdir(parents=True, exist_ok=True)
     manifest_path = output / "movement_encoding_manifest.json"
     manifest = load_json(manifest_path) if manifest_path.is_file() else {
@@ -158,11 +212,22 @@ def export_movement_encodings(
         "encodings": [], "transforms": {},
     }
     reps = confirmed_repetitions(document)
+    # Rebuild just this source's slice, including when its last rep was deleted.
+    # Leave the existing manifest intact until all new transforms are ready.
+    origin = annotation_path.resolve()
+    manifest["encodings"] = [item for item in manifest["encodings"]
+                             if not item.get("source_annotation") or Path(item["source_annotation"]).resolve() != origin]
+    manifest["transforms"] = {}
+    excluded = []
+    frames = pd.to_numeric(source.get("frame_id", pd.Series(range(len(source)), index=source.index)), errors="coerce")
     rows: list[dict[str, Any]] = []
     for annotation in reps:
+        ids = recordingIdentity(document, annotation)
         first = int(annotation["start_frame"]); last = int(annotation["end_frame"])
-        segment = source[(pd.to_numeric(source.get("frame_id", pd.Series(range(len(source)))), errors="coerce") >= first) & (pd.to_numeric(source.get("frame_id", pd.Series(range(len(source)))), errors="coerce") <= last)]
-        if segment.empty:
+        try:
+            segment = usableSegment(source[frames.between(first, last)], first, last)
+        except ValueError as exc:
+            excluded.append({"annotation_id": annotation.get("annotation_id"), "reason": str(exc)})
             continue
         timestamp_column = next((name for name in ("timestamp_s", "timeElapsedS", "timestamp") if name in segment.columns), None)
         duration = float(annotation.get("duration_s", 0.0) or 0.0)
@@ -174,7 +239,8 @@ def export_movement_encodings(
             group_config = EncodingConfig(config.sample_points, group, config.pca_components)
             try:
                 vector, columns = encode_repetition(segment, annotation, group_config)
-            except ValueError:
+            except ValueError as exc:
+                excluded.append({"annotation_id": annotation.get("annotation_id"), "group": group, "reason": str(exc)})
                 continue
             fingerprint = _fingerprint(parquet_path, annotation, group_config, columns)
             identity = {"fingerprint": fingerprint, "feature_group": group}
@@ -186,8 +252,7 @@ def export_movement_encodings(
                 "exercise": exercise_id or None,
                 "exercise_variation": annotation.get("exercise_variation"),
                 "family": annotation.get("movement_family") or exercise_definition.get("family"),
-                "session_id": annotation.get("session_id", document.get("metadata", {}).get("session_id")),
-                "video_id": annotation.get("video_id", document.get("metadata", {}).get("video_id")),
+                **ids,
                 "source_annotation": str(annotation_path.resolve()), "source_parquet": str(parquet_path.resolve()),
                 "start_frame": first, "end_frame": last, "duration_s": duration,
                 "sample_points": config.sample_points, "feature_group": group, "feature_columns": columns,
@@ -205,6 +270,9 @@ def export_movement_encodings(
             if item.get("feature_group") == group and item.get("vector")
         ]
         if group_rows:
+            if any(item["feature_columns"] != group_rows[0]["feature_columns"] or
+                   item["sample_points"] != group_rows[0]["sample_points"] for item in group_rows):
+                raise ValueError("Feature schemas differ. Use separate libraries for different schemas.")
             matrix = np.vstack([np.asarray(item["vector"], dtype=float) for item in group_rows])
             group_labels = [str(item.get("exercise") or "unknown") for item in group_rows]
             result = _pca(matrix, config.pca_components, group_labels)
@@ -227,5 +295,6 @@ def export_movement_encodings(
         manifest["recommended_feature_group"] = None
     manifest["updated_at"] = datetime.now(timezone.utc).isoformat()
     save_json_atomic(manifest, manifest_path)
-    return {"manifest_path": str(manifest_path), "exported": rows, "metrics": metric_report, "encoding_count": len(manifest["encodings"])}
+    return {"manifest_path": str(manifest_path), "exported": rows, "excluded": excluded,
+            "metrics": metric_report, "encoding_count": len(manifest["encodings"])}
 

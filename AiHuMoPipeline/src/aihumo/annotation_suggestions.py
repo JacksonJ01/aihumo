@@ -17,6 +17,33 @@ SUGGESTION_SCHEMA_VERSION = "1.0"
 SUGGESTION_STATES = {"pending", "accepted", "edited", "rejected"}
 
 
+def setupProposal(frames):
+    """Low initial visibility is evidence for review, not evidence of inactivity."""
+    sample = frames.iloc[:340]
+    if len(sample) < 2 or "pose_present" not in sample:
+        return None
+    coverage = pd.to_numeric(sample.pose_present, errors="coerce").fillna(0).astype(bool).mean()
+    if coverage >= 0.10:
+        return None
+    row = _proposal(layer="general", label="idle", start_index=0, end_index=len(sample)-1,
+                    frame_ids=sample.frame_id.to_numpy(), timestamps=sample.timestamp_s.to_numpy(),
+                    confidence=0, method="Setup review", parameters={"poseCoverage": float(coverage)},
+                    supporting_features=["pose_present"])
+    row["confidence"] = None
+    return row
+
+
+def refreshProcessingSuggestions(previous, generated):
+    """Refresh only Mode 0 drafts. Keep review decisions and independent proposals."""
+    modes = {"multiscale_motion_activity_v1", "grouped_activity_set_v1", "periodic_motion_rep_v1"}
+    kept = [item for item in previous["suggestions"]
+            if item.get("review_status") != "pending" or item.get("detection_method") not in modes]
+    ids = {item["suggestion_id"] for item in kept}
+    return {**previous, **generated, "suggestions": kept + [
+        item for item in generated["suggestions"] if item["suggestion_id"] not in ids
+    ]}
+
+
 def update_suggestion_review(
     document: dict[str, Any],
     suggestion_id: str,

@@ -84,9 +84,9 @@ def _frame_column(columns: Iterable[str]) -> str:
 def _source_artifacts(video_path: Path, features_path: Path, annotation_json_path: Path | None) -> dict[str, Path | None]:
     annotation = annotation_json_path
     if annotation is None:
-        candidate = features_path.parent.parent / "annotations" / f"{features_path.stem.replace('_features', '_annotations')}.json"
+        candidate = features_path.with_name("annotations.json") if features_path.name == "features.parquet" else features_path.parent.parent / "annotations" / f"{features_path.stem.replace('_features', '_annotations')}.json"
         annotation = candidate if candidate.is_file() else None
-    landmarks = features_path.with_name(features_path.name.replace("_features.parquet", "_landmarks.parquet"))
+    landmarks = features_path.with_name("landmarks.parquet") if features_path.name == "features.parquet" else features_path.with_name(features_path.name.replace("_features.parquet", "_landmarks.parquet"))
     return {
         "video": video_path,
         "features": features_path,
@@ -274,7 +274,7 @@ def trim_recording_artifacts(*, video_path: str | Path, features_path: str | Pat
                 save_annotation_parquet(annotation_document, annotations_dir / f"{video_id}_annotations.parquet")
                 save_json_atomic({"schema_version": "1.0", "source": "derived_from_annotations.json", "repetitions": build_rep_summary(annotation_document)}, annotations_dir / f"{video_id}_rep_summary.json")
             metadata = {}
-            source_metadata = features_path.parent.parent / "metadata" / f"{source_stem}_metadata.json"
+            source_metadata = features_path.with_name("metadata.json") if features_path.name == "features.parquet" else features_path.parent.parent / "metadata" / f"{source_stem}_metadata.json"
             if source_metadata.is_file():
                 metadata = load_json(source_metadata)
             metadata.update({

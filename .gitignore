@@ -59,3 +59,8 @@ AiHuMoPipeline/**/*.partial
 # Next.js local environment and artifacts
 MainWebApp/.env.local
 MainWebApp/.vercel/
+
+# Local model includes participant-derived nearest-neighbor examples.
+/AiHuMoPipeline/assets/denseReview/*.joblib
+/AiHuMoPipeline/docs/NovaTaskLedger.md
+/MasterSoul.md

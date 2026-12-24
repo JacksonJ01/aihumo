@@ -18,6 +18,8 @@ The applications have separate owners, tests, and runtime data.
 | `shared/` | Shared preferences, paths, styles, and contracts | imported by app packages |
 | `MainWebApp/` | Responsive web annotation studio | see its README and package scripts |
 
+Planned standalone analysis pipeline: [HuMoAI design and roadmap](HuMoAI/README.md).
+
 The desktop Hub opens each application from its own folder. Applications may
 use `shared/` and published data contracts; they must not import another
 application's private implementation. See [INTEGRATION_MAP.md](INTEGRATION_MAP.md)

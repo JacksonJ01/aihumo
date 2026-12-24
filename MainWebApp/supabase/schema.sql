@@ -286,131 +286,60 @@ for all
 using (auth.uid() = "userID")
 with check (auth.uid() = "userID");
 
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  source_email text := coalesce(new.email, new.id::text || '@placeholder.local');
-  base_user_name text := lower(regexp_replace(coalesce(nullif(split_part(source_email, '@', 1), ''), 'athlete'), '[^a-z0-9_]+', '', 'g'));
-  resolved_user_name text := left(base_user_name || '_' || replace(substr(new.id::text, 1, 8), '-', ''), 40);
-  resolved_display_name text := left(coalesce(nullif(new.raw_user_meta_data ->> 'displayName', ''), nullif(split_part(source_email, '@', 1), ''), 'Athlete'), 60);
-begin
-  perform public.bootstrap_user_profile(
-    new.id,
-    source_email,
-    coalesce(nullif(new.raw_user_meta_data ->> 'userName', ''), resolved_user_name),
-    resolved_display_name
-  );
+-- Run as the schema owner after reviewing existing auth triggers and grants.
+begin;
+create schema if not exists private;
+revoke create on schema private from public, anon, authenticated;
 
+-- Caller-supplied UUIDs must never authorize writing a different profile.
+do $$
+begin
+  if to_regprocedure('public.bootstrap_user_profile(uuid,text,text,text)') is not null then
+    revoke execute on function public.bootstrap_user_profile(uuid,text,text,text)
+      from public, anon, authenticated;
+  end if;
+end $$;
+
+create or replace function private."createWorkoutProfile"()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into public."userProfiles" ("id", "userName", "displayName", "email", "primaryGoal", "focus", "expLevel")
+  values (new.id, 'athlete' || replace(new.id::text, '-', ''),
+    coalesce(nullif(left(btrim(new.raw_user_meta_data ->> 'displayName'), 60), ''), 'Athlete'),
+    coalesce(new.email, new.id::text || '@placeholder.local'), '', 'General', 'Beginner')
+  on conflict ("id") do nothing;
+  insert into public."workoutPref" ("userID") values (new.id)
+  on conflict ("userID") do nothing;
   return new;
 end;
 $$;
-
-create or replace function public.bootstrap_user_profile(
-  p_user_id uuid,
-  p_email text,
-  p_user_name text,
-  p_display_name text
-)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  source_email text := coalesce(nullif(p_email, ''), p_user_id::text || '@placeholder.local');
-  resolved_user_name text := left(
-    coalesce(
-      nullif(p_user_name, ''),
-      lower(regexp_replace(coalesce(nullif(split_part(source_email, '@', 1), ''), 'athlete'), '[^a-z0-9_]+', '', 'g')) || '_' || replace(substr(p_user_id::text, 1, 8), '-', '')
-    ),
-    40
-  );
-  resolved_display_name text := left(
-    coalesce(nullif(p_display_name, ''), nullif(split_part(source_email, '@', 1), ''), 'Athlete'),
-    60
-  );
-begin
-  insert into public."userProfiles" (
-    "id",
-    "userName",
-    "displayName",
-    "primaryGoal",
-    "weeklyGoal",
-    "focus",
-    "expLevel",
-    "city",
-    "bio",
-    "email"
-  ) values (
-    p_user_id,
-    resolved_user_name,
-    resolved_display_name,
-    '',
-    0,
-    'General',
-    'Beginner',
-    '',
-    '',
-    source_email
-  )
-  on conflict ("id") do update set
-    "userName" = excluded."userName",
-    "displayName" = excluded."displayName",
-    "primaryGoal" = excluded."primaryGoal",
-    "focus" = excluded."focus",
-    "expLevel" = excluded."expLevel",
-    "email" = excluded."email";
-end;
-$$;
-
+revoke execute on function private."createWorkoutProfile"() from public, anon, authenticated;
 drop trigger if exists "on_auth_user_created" on auth.users;
-create trigger "on_auth_user_created"
-after insert on auth.users
-for each row
-execute function public.handle_new_user();
+create trigger "on_auth_user_created" after insert on auth.users
+for each row execute function private."createWorkoutProfile"();
 
-insert into public."userProfiles" (
-  "id",
-  "userName",
-  "displayName",
-  "primaryGoal",
-  "weeklyGoal",
-  "focus",
-  "expLevel",
-  "city",
-  "bio",
-  "email"
-)
-select
-  au.id,
-  left(
-    lower(regexp_replace(coalesce(nullif(split_part(coalesce(au.email, au.id::text || '@placeholder.local'), '@', 1), ''), 'athlete'), '[^a-z0-9_]+', '', 'g'))
-    || '_' || replace(substr(au.id::text, 1, 8), '-', ''),
-    40
-  ),
-  left(
-    coalesce(
-      nullif(au.raw_user_meta_data ->> 'displayName', ''),
-      nullif(split_part(coalesce(au.email, au.id::text || '@placeholder.local'), '@', 1), ''),
-      'Athlete'
-    ),
-    60
-  ),
-  '',
-  0,
-  'General',
-  'Beginner',
-  '',
-  '',
-  coalesce(au.email, au.id::text || '@placeholder.local')
-from auth.users au
-where not exists (
-  select 1
-  from public."userProfiles" up
-  where up."id" = au.id
-)
+-- Existing edits always win. A conflicting identity aborts the transaction for review.
+insert into public."userProfiles" ("id", "userName", "displayName", "email", "primaryGoal", "focus", "expLevel")
+select u.id, 'athlete' || replace(u.id::text, '-', ''),
+  coalesce(nullif(left(btrim(u.raw_user_meta_data ->> 'displayName'), 60), ''), 'Athlete'),
+  coalesce(u.email, u.id::text || '@placeholder.local'), '', 'General', 'Beginner'
+from auth.users u where not exists (select 1 from public."userProfiles" p where p.id = u.id)
 on conflict ("id") do nothing;
+insert into public."workoutPref" ("userID") select id from auth.users
+on conflict ("userID") do nothing;
+
+alter table public."userProfiles" enable row level security;
+alter table public."workoutPref" enable row level security;
+revoke all on public."userProfiles", public."workoutPref" from public, anon;
+revoke delete on public."userProfiles", public."workoutPref" from authenticated;
+grant select, insert, update on public."userProfiles", public."workoutPref" to authenticated;
+-- Restrictive checks also apply if a deployment has extra permissive policies.
+drop policy if exists "profile owner only" on public."userProfiles";
+create policy "profile owner only" on public."userProfiles" as restrictive for all to authenticated
+using ((select auth.uid()) = id)
+with check ((select auth.uid()) = id and lower(email) = lower((select auth.jwt() ->> 'email')));
+drop policy if exists "preference owner only" on public."workoutPref";
+create policy "preference owner only" on public."workoutPref" as restrictive for all to authenticated
+using ((select auth.uid()) = "userID") with check ((select auth.uid()) = "userID");
+commit;

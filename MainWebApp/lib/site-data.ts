@@ -1,7 +1,7 @@
 import { hasEnvVars } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 
-export type DataSource = "live" | "sample" | "empty";
+export type DataSource = "live" | "sample" | "empty" | "unavailable";
 export type ViewerState = "authenticated" | "guest";
 
 type PageResult<T> = {
@@ -50,6 +50,7 @@ export type WorkoutSessions = {
 };
 
 export type CommunityPosts = {
+  replies?: { id: string; displayName: string; bodyText: string }[];
   id: string;
   displayName: string;
   category: string;
@@ -72,6 +73,7 @@ export type CommunityChallenges = {
 };
 
 export type UserFriends = {
+  latestMessage?: string;
   id: string;
   friendName: string;
   status: string;
@@ -356,7 +358,7 @@ async function withPersonalizedData<T>(
   } catch {
     return {
       data: emptyValue,
-      source: "empty",
+      source: "unavailable",
       viewerState: context.viewerState,
       viewerEmail: context.email,
     };
@@ -431,7 +433,7 @@ export async function getWorkoutSessionsData() {
 export async function getCommunityData() {
   return withFallback(
     { posts: fallbackPosts, challenges: fallbackChallenges },
-    async ({ supabase }) => {
+    async ({ supabase, userId }) => {
       const [{ data: posts, error: postsError }, { data: challenges, error: challengesError }] = await Promise.all([
         supabase!
           .from("communityPosts")
@@ -450,8 +452,21 @@ export async function getCommunityData() {
         throw postsError ?? challengesError;
       }
 
+      const visiblePosts = (posts as CommunityPosts[]) ?? [];
+      if (userId && visiblePosts.length) {
+        const { data: replies, error } = await supabase!
+          .from("communityPostReplies")
+          .select("id, postID, displayName, bodyText")
+          .in("postID", visiblePosts.map(post => post.id))
+          .order("createdAt", { ascending: false }).limit(30);
+        if (!error) {
+          for (const post of visiblePosts) {
+            post.replies = replies.filter(reply => reply.postID === post.id).slice(0, 3);
+          }
+        }
+      }
       return {
-        posts: (posts as CommunityPosts[]) ?? fallbackPosts,
+        posts: visiblePosts,
         challenges: (challenges as CommunityChallenges[]) ?? fallbackChallenges,
       };
     },
@@ -471,7 +486,28 @@ export async function getFriendsData() {
       throw error;
     }
 
-    return (data as UserFriends[]) ?? [];
+    const friends = (data as UserFriends[]) ?? [];
+    const accepted = friends.filter(friend => friend.status === "accepted");
+    if (!accepted.length) return friends;
+    // Read only conversation metadata. Do not ship private message bodies to the list page.
+    const conversations = await supabase.from("friendConversations")
+      .select("id, friendID, lastMessage")
+      .in("friendID", accepted.map(friend => friend.id))
+      .or(`userOne.eq.${userId},userTwo.eq.${userId}`);
+    if (!conversations.data?.length) return friends;
+    const ids = conversations.data.map(row => row.id);
+    const newest = (column: "createdAt" | "created_at") => supabase.from("friendMessage")
+      .select("conversationID, sent:" + column).in("conversationID", ids)
+      .order(column, { ascending: false }).limit(50);
+    let recent = await newest("createdAt");
+    if (recent.error?.code === "42703") recent = await newest("created_at");
+    const messages = (recent.data ?? []) as unknown as {conversationID: string; sent: string}[];
+    for (const conversation of conversations.data) {
+      const friend = accepted.find(item => item.id === conversation.friendID);
+      if (friend) friend.latestMessage = messages.find(row => row.conversationID === conversation.id)?.sent
+        ?? conversation.lastMessage ?? undefined;
+    }
+    return friends;
   }, (data) => data.length === 0);
 }
 

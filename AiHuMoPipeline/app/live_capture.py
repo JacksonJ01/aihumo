@@ -7,6 +7,9 @@ drift away from the canonical AIHuMo feature schema or recovery pipeline.
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+from fractions import Fraction
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -24,6 +27,51 @@ from AiHMapps.shared.common import BoundedMediaViewport
 from AiHMapps.shared.preferences import PreferenceStore
 from AiHMapps.shared.output_layout import mode_output_root, next_artifact_path, next_session_id
 from AiHMapps.shared.subapp_style import subapp_stylesheet
+
+
+class LosslessWriter:
+    """Preserve the exact decoded BGR pixels for derivative-sensitive work."""
+
+    def __init__(self, path, width, height, fps):
+        binary = shutil.which("ffmpeg")
+        if not binary:
+            raise RuntimeError("Lossless recording needs FFmpeg with libx264rgb. Choose Compact or install FFmpeg.")
+        self.path = path
+        self.frames = 0
+        self.checkSpace()
+        self.encoder = subprocess.Popen([
+            binary, "-nostdin", "-loglevel", "error", "-n", "-f", "rawvideo",
+            "-pixel_format", "bgr24", "-video_size", f"{width}x{height}",
+            "-framerate", str(Fraction(fps).limit_denominator(100000)), "-i", "pipe:0",
+            "-an", "-c:v", "libx264rgb", "-crf", "0", "-preset", "ultrafast",
+            "-threads", "3", str(path),
+        ], stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def checkSpace(self):
+        if shutil.disk_usage(self.path.parent).free < 5_500_000_000:
+            raise OSError("Lossless recording needs more free space. Keep 5 GB in reserve.")
+
+    def isOpened(self):
+        return self.encoder.poll() is None
+
+    def write(self, frame):
+        if self.frames and self.frames % 30 == 0:
+            self.checkSpace()
+        self.encoder.stdin.write(frame.tobytes())
+        self.frames += 1
+
+    def release(self):
+        try:
+            self.encoder.stdin.close()
+        finally:
+            try:
+                result = self.encoder.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.encoder.kill()
+                self.encoder.wait()
+                raise RuntimeError("Lossless encoder timed out. Recording was not finalized.")
+        if result:
+            raise RuntimeError("Lossless recording failed. Check FFmpeg libx264rgb support and free space.")
 
 
 class AtomicCameraRecorder:
@@ -69,7 +117,7 @@ class AtomicCameraRecorder:
         ok, frame = self.capture.read()
         return frame if ok else None
 
-    def start_recording(self, final_path: str | Path, first_frame) -> None:
+    def start_recording(self, final_path: str | Path, first_frame, *, lossless=False) -> None:
         if not self.camera_open:
             raise RuntimeError("Start the camera before recording.")
         if first_frame is None or getattr(first_frame, "ndim", 0) != 3:
@@ -84,7 +132,7 @@ class AtomicCameraRecorder:
         if partial_path.exists():
             raise FileExistsError(f"An unfinished recording already exists: {partial_path}")
         height, width = first_frame.shape[:2]
-        writer = cv2.VideoWriter(
+        writer = LosslessWriter(partial_path, width, height, self.fps) if lossless else cv2.VideoWriter(
             str(partial_path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (width, height)
         )
         if not writer.isOpened():
@@ -103,7 +151,12 @@ class AtomicCameraRecorder:
         height, width = frame.shape[:2]
         if (width, height) != self.frame_size:
             frame = cv2.resize(frame, self.frame_size)
-        self.writer.write(frame)
+        try:
+            self.writer.write(frame)
+        except (OSError, cv2.error):
+            failed, self.writer = self.writer, None
+            failed.release()
+            raise
         self.frames_written += 1
 
     def finish_recording(self) -> Path:
@@ -114,7 +167,13 @@ class AtomicCameraRecorder:
         writer.release()
         if self.frames_written <= 0 or not partial.is_file() or partial.stat().st_size <= 0:
             raise RuntimeError("No camera frames were written; the recording was not finalized.")
-        os.replace(partial, final)
+        if final.exists():
+            raise FileExistsError(f"Recording destination already exists. Kept {partial}")
+        if os.name == "nt":
+            os.rename(partial, final)
+        else:
+            os.link(partial, final)
+            partial.unlink()
         self.partial_path = None
         return final
 
@@ -145,6 +204,7 @@ def record_prerecorded_video(
     progress_callback: Callable[[float, str], None] | None = None,
     preview_callback: Callable[[object, float], None] | None = None,
     preview_interval_frames: int = 150,
+    lossless: bool = False,
     cancel_check: Callable[[], bool] | None = None,
 ) -> PrerecordedCaptureResult:
     """Replay every frame through the same atomic writer used by a live camera.
@@ -165,7 +225,7 @@ def record_prerecorded_video(
         first_frame = recorder.read()
         if first_frame is None:
             raise RuntimeError(f"The prerecorded source has no readable frames: {source}")
-        recorder.start_recording(destination, first_frame)
+        recorder.start_recording(destination, first_frame, lossless=lossless)
         if preview_callback is not None:
             preview_callback(first_frame, 1.0 / max(expected_frames, 1))
         while True:
@@ -212,6 +272,11 @@ class LiveCaptureDialog(QDialog):
         self.preferences = preferences
         configured = output_root or preferences.values.default_output_directory or user_data_dir() / "data" / "processed"
         self.output_root = mode_output_root(configured, "5A")
+        from aihumo.recordings import managed
+        from AiHMapps.shared.output_layout import participant_output_root
+        self.recordingLibrary = managed(self.output_root)
+        if self.recordingLibrary:
+            self.output_root = participant_output_root(self.output_root, "5A", preferences.values.default_participant)
         self.output_session_id = next_session_id(self.output_root)
         self.setWindowTitle("AIHuMo — Record & Analyze")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
@@ -292,12 +357,17 @@ class LiveCaptureDialog(QDialog):
         output_layout.addWidget(self.output_edit, 1)
         output_layout.addWidget(browse)
         form.addRow("Camera", self.camera_index)
+        self.captureFormat = QComboBox()
+        self.captureFormat.addItem("Compact MP4 (lossy)", False)
+        self.captureFormat.addItem("Lossless RGB MP4 (large)", True)
+        self.captureFormat.setToolTip("Lossless preserves decoded pixels for motion derivatives. Requires FFmpeg and extra disk space.")
+        form.addRow("Recording format", self.captureFormat)
         form.addRow("Open after analysis", self.view_combo)
         form.addRow("Save source video", output_row)
         note = QLabel(
-            "Skeleton, selected angles, and finalized graphs become available after recording "
-            "is stopped and Mode 0 validates the feature files. This avoids saving provisional "
-            "live estimates as research data."
+            "Use Lossless RGB for motion derivatives. It needs FFmpeg, more storage and a fast disk. "
+            "Compact recording may change fine motion. Graphs and pose data are available after "
+            "you stop and run Mode 0 analysis."
         )
         note.setWordWrap(True)
         form.addRow(note)
@@ -328,6 +398,8 @@ class LiveCaptureDialog(QDialog):
         return str(self.view_combo.currentData() or "2d")
 
     def _suggested_path(self) -> Path:
+        if self.recordingLibrary:
+            return self.output_root / self.output_session_id / "V0001/original.mp4"
         recordings = self.output_root / self.output_session_id / "recordings"
         return next_artifact_path(recordings, "live", ".mp4")
 
@@ -356,15 +428,24 @@ class LiveCaptureDialog(QDialog):
         except Exception as exc:
             QMessageBox.warning(self, "Camera unavailable", str(exc))
             return
-        self.timer.start()
+        self.timer.start(max(1, round(1000 / self.recorder.fps)))
         self.camera_button.setText("Stop Camera")
         self.record_button.setEnabled(True)
         self.status.setText("Camera preview is active. Press Start Recording when ready.")
 
+    def finishCapture(self):
+        self.captureFormat.setEnabled(True)
+        path = Path(self.recorder.finish_recording())
+        if self.recordingLibrary and path == self._suggested_path():
+            from aihumo.recordings import prepareOriginal
+            prepareOriginal(path, path.parent, dict(participant_id=self.output_root.name,
+                            session_id=self.output_session_id, video_id="V0001"))
+        return path
+
     def toggle_recording(self) -> None:
         if self.recorder.recording:
             try:
-                self.recorded_path = self.recorder.finish_recording()
+                self.recorded_path = self.finishCapture()
             except Exception as exc:
                 QMessageBox.critical(self, "Could not finalize recording", str(exc))
                 return
@@ -381,7 +462,12 @@ class LiveCaptureDialog(QDialog):
             return
         try:
             self.recorded_path = None
-            self.recorder.start_recording(self.output_edit.text().strip(), self.latest_frame)
+            if self.recordingLibrary and Path(self.output_edit.text().strip()) == self._suggested_path() and self._suggested_path().exists():
+                self.output_session_id = next_session_id(self.output_root)
+                self.output_edit.setText(str(self._suggested_path()))
+            self.recorder.start_recording(self.output_edit.text().strip(), self.latest_frame,
+                                          lossless=self.captureFormat.currentData())
+            self.captureFormat.setEnabled(False)
         except Exception as exc:
             QMessageBox.warning(self, "Could not start recording", str(exc))
             return
@@ -396,7 +482,13 @@ class LiveCaptureDialog(QDialog):
             return
         self.latest_frame = frame
         if self.recorder.recording:
-            self.recorder.write(frame)
+            try:
+                self.recorder.write(frame)
+            except (OSError, RuntimeError, cv2.error) as exc:
+                self.record_button.setText("Start Recording")
+                self.captureFormat.setEnabled(True)
+                self.status.setText(f"Recording interrupted. Partial file retained. {exc}")
+                return
         self._display_frame(frame)
 
     def _display_frame(self, frame) -> None:
@@ -417,7 +509,7 @@ class LiveCaptureDialog(QDialog):
             if choice != QMessageBox.StandardButton.Yes:
                 return
             try:
-                self.recorded_path = self.recorder.finish_recording()
+                self.recorded_path = self.finishCapture()
             except Exception as exc:
                 QMessageBox.critical(self, "Could not finalize recording", str(exc))
                 return

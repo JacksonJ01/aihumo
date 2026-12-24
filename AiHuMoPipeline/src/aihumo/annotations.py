@@ -386,6 +386,17 @@ def save_annotations(document: dict, json_path: str | Path, parquet_path: str | 
     save_annotation_parquet(document, parquet_path)
 
 
+def isReviewedLabel(item):
+    """Keep manual legacy labels but never silently promote an automatic setup."""
+    status = item.get("review_status")
+    if status is not None:
+        return status in {"accepted", "edited", "verified"}
+    if item.get("suggestion_id") or item.get("suggestionId"):
+        return False
+    return not (item.get("annotation_type") == "general" and
+                item.get("notes") == "Automatic setup interval: no pose detected in the first 340 frames.")
+
+
 def annotation_to_frame_targets(
     df: pd.DataFrame,
     document: dict,
@@ -410,8 +421,11 @@ def annotation_to_frame_targets(
     out["rep_boundary_label"] = 0
 
     boundary_radius_frames = max(0, int(boundary_radius_frames))
-    annotations = [_canonical_annotation(item) for item in document.get("annotations", [])]
-    annotations.sort(key=lambda item: (int(item["start_frame"]), int(item["end_frame"])))
+    if "suggestions" in document and "annotations" not in document:
+        raise ValueError("Select reviewed annotations.json instead of predictions.json.")
+    annotations = [_canonical_annotation(item) for item in document.get("annotations", []) if isReviewedLabel(item)]
+    annotations.sort(key=lambda item: (int(item["start_frame"]), int(item["end_frame"]),
+                                       str(item.get("annotation_id", ""))))
     frame_values = pd.to_numeric(out["frame_id"], errors="coerce")
 
     for item in annotations:
@@ -423,7 +437,9 @@ def annotation_to_frame_targets(
         # Only broad Activity/Other layers produce the frame-level activity
         # target.  Child activity values remain useful annotation metadata but
         # cannot overwrite the parent Activity timeline.
-        if state in ACTIVITY_STATES and annotation_type in {"activity_state", "general"}:
+        if state in ACTIVITY_STATES and annotation_type == "general":
+            out.loc[mask & out["activity_state_label"].eq(UNKNOWN), "activity_state_label"] = state
+        elif state in ACTIVITY_STATES and annotation_type == "activity_state":
             out.loc[mask, "activity_state_label"] = state
         if item.get("exercise"):
             out.loc[mask, "exercise_label"] = str(item["exercise"])

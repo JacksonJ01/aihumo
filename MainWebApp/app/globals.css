@@ -191,3 +191,46 @@
     color: hsl(var(--foreground) / 0.86);
   }
 }
+
+body {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-wrap: anywhere;
+}
+body > header { padding-top: env(safe-area-inset-top); }
+@media (max-width: 1100px) {
+  body > header nav { display: none !important; }
+  body > header > div:has(nav) { height: 60px !important; padding: 0 14px !important; }
+  body > header :is(button, a) { min-height: 44px; }
+  body > header a { display: inline-flex; align-items: center; }
+  :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]), select, textarea) {
+    font-size: 16px !important; min-width: 0; min-height: 44px;
+  }
+  :is(.account-page,.phone-studio) button { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .section-shell { padding-inline: 12px; }
+  .page-shell { padding-top: 18px; }
+  .account-page form .flex-col { gap: 1rem; }
+  .account-page :is(input,button) { max-width: 100%; }
+  .account-page [class~="p-6"] { padding-inline: 16px; }
+  .studio-jump {
+    position: sticky; top: calc(60px + env(safe-area-inset-top)); z-index: 25;
+    display: grid; grid-template-columns: repeat(5,minmax(0,1fr));
+    border: 1px solid hsl(var(--border)); border-radius: 16px;
+    background: hsl(var(--card)); box-shadow: 0 6px 16px #17223712;
+  }
+  .studio-jump a { display: grid; place-items: center; min-height: 44px; font-size: 14px; font-weight: 600; }
+  .studio-jump a:active { color: hsl(var(--primary)); }
+  .phone-studio [id] { scroll-margin-top: calc(118px + env(safe-area-inset-top)); }
+  .phone-studio .surface-card { padding: 16px 14px; border-radius: 20px; }
+  .phone-studio .grid > *, .phone-studio .flex > * { min-width: 0; }
+  .phone-studio .flex:not(.flex-col) { flex-wrap: wrap; }
+  .phone-studio :is(video,canvas,select,textarea,button) { max-width: 100%; }
+  .phone-studio button { white-space: normal; padding-inline: 12px; }
+  .phone-studio #player video { max-height: 52svh; }
+  .phone-studio #player input[type=range] { min-height: 40px; }
+  .studio-metrics > div { padding: 12px; }
+  .studio-metrics > div > :last-child { font-size: 1.1rem; }
+  .studio-metrics > div > :first-child { letter-spacing: .06em; }
+}

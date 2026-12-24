@@ -3,10 +3,13 @@ pandas>=2.2
 pyarrow>=13
 opencv-python>=4.9
 mediapipe>=0.10
-scikit-learn>=1.4
+scikit-learn==1.10.0
 matplotlib>=3.8
 torch>=2.3
 tqdm>=4.66
 PyQt6>=6.7
 requests>=2.31
 astropy>=6.0
+
+scipy>=1.14
+joblib>=1.4

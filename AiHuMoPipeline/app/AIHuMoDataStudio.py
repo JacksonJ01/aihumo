@@ -13,6 +13,10 @@ from PyQt6.QtWidgets import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT.parent) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT.parent))
+from workspaceBootstrap import bindWorkspacePackage
+bindWorkspacePackage()
 APPS_ROOT = PROJECT_ROOT.parent.parent
 if str(APPS_ROOT) not in sys.path:
     sys.path.insert(0, str(APPS_ROOT))
@@ -407,6 +411,83 @@ class HomeWindow(QMainWindow):
         layout.addStretch(1)
         self.setCentralWidget(central)
 
+    def openRecordingLibrary(self):
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        from PyQt6.QtWidgets import QTreeWidget, QTreeWidgetItem, QVBoxLayout, QHeaderView
+        from aihumo.recordings import companions
+        import json
+        dialog = QDialog(self)
+        dialog.setWindowTitle("AiHuMo recordings")
+        screen = self.screen().availableGeometry()
+        dialog.resize(int(screen.width() * .8), int(screen.height() * .8))
+        layout = QVBoxLayout(dialog)
+        table = QTreeWidget()
+        table.setRootIsDecorated(False)
+        table.setHeaderLabels(["Participant", "Session", "Video", "Original", "Skeleton", "Features", "Labels", "Predictions"])
+        table.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(table)
+        folders = []
+        for record in sorted(self.processed_root.glob("*/*/*/recording.json")):
+            folder = record.parent
+            try:
+                info = json.loads(record.read_text(encoding="utf8"))
+                name = str(info["originalName"])
+            except (KeyError, ValueError, OSError, TypeError):
+                name = "Check recording.json"
+            flags = ["Yes" if (folder / key).is_file() else "—" for key in
+                     ("skeleton.mp4", "features.parquet", "annotations.json", "predictions.json")]
+            item = QTreeWidgetItem([*folder.parts[-3:], name, *flags])
+            item.setToolTip(3, str(folder))
+            table.addTopLevelItem(item)
+            folders.append(folder)
+        layout.addWidget(QLabel(f"{len(folders)} recordings   ·   Labels and predictions show file availability."))
+        controls = QHBoxLayout()
+        layout.addLayout(controls)
+        def run(action):
+            i = table.indexOfTopLevelItem(table.currentItem())
+            if i < 0:
+                return
+            folder = folders[i]
+            if action == "Open folder":
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                return
+            if action == "Process":
+                original = next(folder.glob("original.*"), None)
+                if original is None:
+                    QMessageBox.warning(dialog, "Missing original", str(folder))
+                    return
+                videoId = folder.name
+                if (folder / "features.parquet").exists() and not (folder / ".processing/processing_state.json").exists():
+                    from AiHMapps.shared.output_layout import next_video_id
+                    videoId = next_video_id(folder.parent)
+                    if QMessageBox.question(dialog, "Reprocess imported recording",
+                            f"Keep the existing results and labels intact and process a new copy as {videoId}?") != QMessageBox.StandardButton.Yes:
+                        return
+                dialog.accept()
+                self.open_process(setup={"files":{"sourceVideo":str(original)}, "identifiers":{
+                    "participant":folder.parent.parent.name,"session":folder.parent.name,
+                    "video_id":videoId,"output":str(folder.parent.parent)}})
+                return
+            try:
+                video, features, _, _ = companions(folder)
+            except ValueError as error:
+                QMessageBox.warning(dialog, "Recording unavailable", str(error))
+                return
+            dialog.accept()
+            if action == "Annotate":
+                self.open_starter_video(str(video))
+            else:
+                self._show_graph_viewer(variant=action[:2],video_path=video,parquet_path=features)
+        for label in ("Open folder", "Process", "Annotate", "2D graphs", "3D graphs"):
+            button = QPushButton(label)
+            button.setEnabled(bool(folders))
+            button.clicked.connect(lambda checked=False, action=label: run(action))
+            controls.addWidget(button)
+        if folders:
+            table.setCurrentItem(table.topLevelItem(0))
+        dialog.exec()
+
     def _resume_controls(self):
         group = QGroupBox()
         layout = QHBoxLayout(group)
@@ -420,6 +501,9 @@ class HomeWindow(QMainWindow):
         remove.setAccessibleName("Remove from recent work")
         remove.setToolTip("Remove the selected entry from Resume history. Its files stay on disk.")
         remove.clicked.connect(self.remove_recent_work)
+        library = QPushButton("Recordings")
+        library.clicked.connect(self.openRecordingLibrary)
+        layout.addWidget(library)
         layout.addWidget(combo, 1)
         layout.addWidget(button)
         layout.addWidget(remove)
@@ -488,6 +572,7 @@ class HomeWindow(QMainWindow):
             known = {item.get("files", {}).get("alignmentJson") for item in alignment_items}
             discovered = set(self.processed_root.glob("*/alignment.json"))
             discovered.update(self.processed_root.glob("*/*_alignment.json"))
+            discovered.update(self.processed_root.glob("*/S*/alignment.json"))
             for branch in mode_output_candidates(self.processed_root, "1B"):
                 # Current layout: Mode1/B/<participant>/S####/alignment_####.json.
                 discovered.update(branch.glob("*/S*/alignment_*.json"))
@@ -635,6 +720,11 @@ class HomeWindow(QMainWindow):
     @staticmethod
     def _starter_artifacts(video: Path) -> tuple[Path | None, Path | None]:
         """Find the processed-video/feature pair associated with a starter video."""
+        from aihumo.recordings import companions
+        if (video.parent / 'features.parquet').exists():
+            pair = companions(video)
+            if pair:
+                return pair[:2]
         stem = video.stem.removesuffix("_skeleton")
         candidates = (
             (video, video.parent.parent / "features" / f"{stem}_features.parquet"),
@@ -727,16 +817,21 @@ class HomeWindow(QMainWindow):
             self,
             "Choose the existing feature Parquet",
             self.preferences.values.default_features_directory or "",
-            "Features (*_features.parquet)",
+            "Features (features.parquet *_features.parquet)",
         )
         if not features:
             return
         path = Path(features)
         suggested = path.parent.parent / "video" / f"{path.stem.removesuffix('_features')}_skeleton.mp4"
         skeleton_start = self.preferences.values.default_skeleton_directory or str(suggested)
-        video, _ = QFileDialog.getOpenFileName(
-            self, "Choose the matching skeleton video", skeleton_start, "Video (*.mp4 *.mov *.mkv *.avi)"
-        )
+        from aihumo.recordings import companions
+        pair = companions(path)
+        if pair:
+            video = str(pair[0])
+        else:
+            video, _ = QFileDialog.getOpenFileName(
+                self, "Choose the matching skeleton video", skeleton_start, "Video (*.mp4 *.mov *.mkv *.avi)"
+            )
         if not video:
             return
         process = QProcess(self)
@@ -863,7 +958,7 @@ class HomeWindow(QMainWindow):
         try:
             store = self.recent_poses if variant == "3d" else self.recent_graphs
             store.add(
-                name=viewer.video_path.stem.removesuffix("_skeleton"),
+                name=" / ".join(viewer.video_path.parent.parts[-3:]) if viewer.parquet_path.name == "features.parquet" else viewer.video_path.stem.removesuffix("_skeleton"),
                 files={"processedVideo": video, "featuresParquet": parquet},
                 last_frame=viewer.current_frame,
                 state={
@@ -1223,6 +1318,8 @@ class DesktopApplicationController:
             else default_processed_root()
         )
         self.processed_root.mkdir(parents=True, exist_ok=True)
+        if not any(self.processed_root.iterdir()):
+            (self.processed_root / "recordingLibrary.json").write_text('{"version":1}', encoding="utf8")
         self.hub_window = MainHubDialog(
             open_pipeline=self.show_pipeline,
             open_pipeline_mode=self.show_pipeline_mode,

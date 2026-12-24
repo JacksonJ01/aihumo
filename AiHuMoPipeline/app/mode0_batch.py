@@ -94,6 +94,10 @@ def discover_session_videos(folder: str | Path) -> list[Path]:
     found: dict[str, Path] = {}
     for path in root.rglob("*"):
         if path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS:
+            if any(part.name in {"history", "exports", ".processing"} for part in path.parents):
+                continue
+            if (path.parent / "recording.json").is_file() and path.stem != "original":
+                continue
             found[str(path.resolve()).casefold()] = path.resolve()
     return sorted(found.values(), key=lambda path: str(path).casefold())
 
@@ -645,6 +649,13 @@ class BatchSessionDialog(QDialog):
             }
             next_video_number = int(next_video_id(output_root / session_id)[1:])
             for recording_index, source in enumerate(sources, start=1):
+                if (source.parent / "recording.json").is_file() and source.parent.parent.parent == output_root:
+                    prior = previous.get((folder, source))
+                    camera = default_camera_base if len(sources) == 1 else f"camera_{source.parent.name[1:].lstrip('0').zfill(2)}"
+                    recordings.append(BatchRecording(folder, source.parent.parent.name, source,
+                        prior.video_id if prior else source.parent.name, prior.camera_id if prior else camera,
+                        prior.camera_angle if prior else str(self.camera_angle_combo.currentData() or "N/A")))
+                    continue
                 if (folder, source) in previous:
                     prior = previous[folder, source]
                     recordings.append(BatchRecording(
@@ -798,6 +809,11 @@ class BatchSessionDialog(QDialog):
             except (OSError, ValueError) as exc:
                 conflicts.append(f"{job_name}: {exc}")
                 continue
+            if (status["status"] == "existing_artifacts_without_state"
+                    and recording.source_video.parent == output_root / recording.session_id / recording.video_id
+                    and all((recording.source_video.parent / item).is_file() for item in
+                            ("recording.json", "features.parquet", "landmarks.parquet", "metadata.json"))):
+                continue  # Imported results have no processing checkpoint. Keep them intact.
             if status["status"] not in {"new", "resumable", "complete"}:
                 conflicts.append(f"{job_name}: {status.get('message', status['status'])}")
                 continue

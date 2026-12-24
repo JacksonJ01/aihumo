@@ -24,7 +24,7 @@ from .processing_state import ProcessingState, fingerprint_file, stable_json_has
 from .performance import ProcessingPerformanceTracker
 from .quality import build_quality_report
 from .tracking_quality import detect_tracking_anomalies
-from .annotation_suggestions import generate_annotation_suggestions
+from .annotation_suggestions import generate_annotation_suggestions, refreshProcessingSuggestions
 from .resource_estimation import DiskSpaceGuard, apply_processing_profile, processing_profile
 from .storage import (
     assert_single_canonical_feature_parquet,
@@ -96,7 +96,16 @@ def _emit(callback: ProgressCallback | None, fraction: float, message: str) -> N
 
 
 def _artifact_paths(output_root: Path, session_id: str, video_id: str) -> dict[str, Path]:
+    from .recordings import managed, names
     output_dir = output_root / session_id / video_id
+    if managed(output_root.parent):
+        for token in (session_id, video_id):
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+", token):
+                raise ValueError("Invalid session or recording ID")
+        return dict(output_dir=output_dir, video_dir=output_dir, parquet_dir=output_dir,
+                    metadata_dir=output_dir, checkpoint_dir=output_dir / ".processing/landmarks",
+                    state_path=output_dir / ".processing/processing_state.json",
+                    **{key: output_dir / value for key,value in names.items()})
     return {
         "output_dir": output_dir,
         "video_dir": output_dir / "video",
@@ -193,6 +202,10 @@ def processing_job_status(
         }
 
     state = _load_job_state(paths["state_path"])
+    if paths["features_path"].name == "features.parquet":
+        internal = paths["output_dir"] / ("original" + source.suffix.lower())
+        if internal.is_file() and internal.stat().st_size == source.stat().st_size and internal.stat().st_mtime_ns == source.stat().st_mtime_ns:
+            source = internal
     compatible = state.compatible_quickly_with(
         source_fingerprint=fingerprint_file(source, include_hash=False),
         model_fingerprint=fingerprint_file(model, include_hash=False),
@@ -861,6 +874,9 @@ def process_video(
     for key in ("video_dir", "parquet_dir", "metadata_dir", "checkpoint_dir"):
         paths[key].mkdir(parents=True, exist_ok=True)
     assert_single_canonical_feature_parquet(paths["parquet_dir"], video_id, paths["features_path"])
+    if paths["features_path"].name == "features.parquet":
+        from .recordings import prepareOriginal
+        source_video = prepareOriginal(source_video, output_dir, identifiers)
     state_fingerprint = fingerprint_file(source_video)
     model_fingerprint = fingerprint_file(model_path)
     config_fingerprint = stable_json_hash(cfg)
@@ -1026,6 +1042,8 @@ def process_video(
         if paths["features_path"].exists():
             final_df = load_parquet(paths["features_path"])
             validate_frame_dataframe(final_df)
+            from .features import validateMotion
+            validateMotion(final_df)
             feature_columns = [
                 column for column in FeatureEngine(cfg).select_model_features(final_df)
                 if column in final_df.columns
@@ -1045,6 +1063,8 @@ def process_video(
             feature_columns = feature_result.feature_columns
             feature_manifest = feature_result.feature_manifest
             validate_frame_dataframe(final_df)
+            from .features import validateMotion
+            validateMotion(final_df)
             if len(final_df) != len(landmark_df):
                 raise ValueError("Feature generation changed the frame count.")
             save_parquet_atomic(final_df, paths["features_path"], metadata=review_schema_metadata(final_df.columns))
@@ -1168,9 +1188,17 @@ def process_video(
         }
 
         _emit(progress_callback, 0.90, "Saving metadata, manifest, and quality report")
+        if paths["features_path"].name == "features.parquet":
+            for key, value in list(metadata.items()):
+                if isinstance(value, str) and Path(value).parent == output_dir:
+                    metadata[key] = Path(value).name
         save_json_atomic(metadata, paths["metadata_path"])
         save_json_atomic(manifest, paths["manifest_path"])
         save_json_atomic(quality_report, paths["quality_path"])
+        if paths["suggestions_path"].is_file():
+            annotation_suggestions = refreshProcessingSuggestions(
+                load_json(paths["suggestions_path"]), annotation_suggestions
+            )
         save_json_atomic(annotation_suggestions, paths["suggestions_path"])
 
         _emit(progress_callback, 0.96, "Validating saved artifacts")

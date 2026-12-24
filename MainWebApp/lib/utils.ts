@@ -18,11 +18,11 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function getSafeAppPath(pathname: string | null | undefined) {
-  if (!pathname) {
+  if (typeof pathname !== "string" || !pathname) {
     return null;
   }
 
-  if (!pathname.startsWith("/") || pathname.startsWith("//")) {
+  if (!pathname.startsWith("/") || pathname.startsWith("//") || pathname.includes("\\") || /[\r\n\t]/.test(pathname)) {
     return null;
   }
 

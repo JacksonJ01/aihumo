@@ -49,6 +49,8 @@ def mode_output_root(base: str | Path, mode: str) -> Path:
     """
     code = _normalise_mode(mode)
     root = Path(base).expanduser()
+    if (root / "recordingLibrary.json").is_file():
+        return root
     group = MODE_GROUPS[code[0]]
     variant = code[1:] if code[0] in {"0", "1"} else ""
     canonical = Path(group) / variant if variant else Path(group)
@@ -124,6 +126,9 @@ def participant_output_root(base: str | Path, mode: str, participant_id: object)
     participant branch is displayed switches to its sibling.
     """
     candidate = Path(base).expanduser()
+    for location in (candidate, *candidate.parents):
+        if (location / "recordingLibrary.json").is_file():
+            return location / participant_folder_name(participant_id)
     if is_mode_output_root(candidate, mode):
         branch = candidate
     elif is_mode_output_root(candidate.parent, mode):
@@ -137,6 +142,8 @@ def participant_output_ancestor(path: str | Path, mode: str) -> Path | None:
     """Find the participant branch containing ``path`` for ``mode``."""
     candidate = Path(path).expanduser()
     for parent in (candidate, *candidate.parents):
+        if (parent.parent / "recordingLibrary.json").is_file():
+            return parent
         if (not is_mode_output_root(parent, mode)
                 and is_mode_output_root(parent.parent, mode)
                 and re.fullmatch(r"S\d+", parent.name, re.IGNORECASE) is None):
@@ -197,6 +204,8 @@ def retainCompletedOutput(outputDir: str | Path) -> Path:
     if not source.is_dir():
         raise FileNotFoundError(f"Completed Mode 0 output does not exist: {source}")
 
+    if (source / "recording.json").is_file():
+        return source
     modeBranch = next(
         (
             parent

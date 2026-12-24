@@ -116,8 +116,9 @@ export function StatCard({ label, value, detail, icon: Icon }: StatCardProps) {
 }
 
 export function DataSourceNotice({ source, viewerState, viewerEmail }: DataSourceNoticeProps) {
-  const message =
-    viewerState === "authenticated"
+  const message = source === "unavailable"
+    ? "We couldn’t load your saved data. Refresh this page to try again."
+    : viewerState === "authenticated"
       ? source === "live"
         ? "Your latest information is available in this section."
         : source === "empty"

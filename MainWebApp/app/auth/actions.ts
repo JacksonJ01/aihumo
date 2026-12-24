@@ -1,5 +1,6 @@
 "use server";
 
+import { profileDestination } from "@/lib/supabase/ensureProfile";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -17,13 +18,6 @@ import { getMissingSupabaseEnvVars, getSafeAppPath, hasEnvVars } from "@/lib/uti
 
 const DEFAULT_ERROR_MESSAGE = "Authentication is temporarily unavailable.";
 
-type BootstrapClient = Awaited<ReturnType<typeof createClient>>;
-
-type SignupProfileSeed = {
-  userName: string;
-  displayName: string;
-};
-
 function getRequestIp(headerStore: Headers) {
   return (
     headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -33,20 +27,15 @@ function getRequestIp(headerStore: Headers) {
 }
 
 function getBaseUrl(headerStore: Headers) {
-  const configuredBaseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SITE_URL;
-
-  if (configuredBaseUrl) {
-    return configuredBaseUrl;
+  const host = headerStore.get("host");
+  if (process.env.VERCEL_ENV === "preview" && host &&
+      [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].includes(host)) {
+    return "https://" + host;
   }
-
-  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
-  const protocol = headerStore.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "production" ? "https" : "http");
-
-  if (!host) {
-    throw new Error("Application URL is not configured.");
-  }
-
-  return `${protocol}://${host}`;
+  const configured = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL;
+  if (configured) return new URL(configured).origin;
+  if (host && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return "http://" + host;
+  throw new Error("Application URL is not configured.");
 }
 
 function getRateLimitMessage(retryAfterMs: number) {
@@ -107,134 +96,17 @@ function ensureAuthConfigured() {
   return null;
 }
 
-function sanitizeText(value: FormDataEntryValue | string | null | undefined, fallback: string, maxLength: number) {
-  const normalized = String(value ?? fallback).trim();
-  return normalized.slice(0, maxLength) || fallback;
-}
-
-function sanitizeUserName(value: FormDataEntryValue | string | null | undefined, fallback: string) {
-  const normalized = sanitizeText(value, fallback, 40)
-    .replace(/\s+/g, "_")
-    .replace(/[^A-Za-z0-9_]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "");
-
-  if (!/^[A-Za-z0-9_]+$/.test(normalized)) {
-    throw new Error("Username can contain only letters, numbers, and underscores.");
-  }
-
-  return normalized;
-}
-
-function sanitizeDisplayName(value: FormDataEntryValue | string | null | undefined, fallback: string) {
-  return sanitizeText(value, fallback, 60);
-}
-
-async function isUserNameTaken(supabase: BootstrapClient, userName: string): Promise<boolean> {
-  const { data } = await supabase.from("userProfiles").select("userName").eq("userName", userName).limit(1);
-  return (data?.length ?? 0) > 0;
-}
-
-async function reserveAvailableUserName(supabase: BootstrapClient, requestedUserName: string): Promise<string> {
-  const baseUserName = sanitizeUserName(requestedUserName, "athlete").slice(0, 40);
-
-  if (!(await isUserNameTaken(supabase, baseUserName))) {
-    return baseUserName;
-  }
-
-  for (let attempt = 1; attempt <= 50; attempt += 1) {
-    const suffix = `_${attempt}`;
-    const trimmedBase = baseUserName.slice(0, Math.max(1, 40 - suffix.length));
-    const candidate = `${trimmedBase}${suffix}`;
-
-    if (!(await isUserNameTaken(supabase, candidate))) {
-      return candidate;
-    }
-  }
-
-  throw new Error("Unable to reserve a unique username right now. Please try again.");
-}
-
-function getSignupProfileSeedFromForm(formData: FormData, email: string): SignupProfileSeed {
-  return {
-    userName: sanitizeUserName(formData.get("userName"), email.split("@")[0] || "Athlete"),
-    displayName: sanitizeDisplayName(formData.get("displayName"), email.split("@")[0] || "Athlete"),
-  };
-}
-
-function getSignupProfileSeedFromMetadata(metadata: unknown, email: string): SignupProfileSeed {
-  const source = metadata && typeof metadata === "object" ? metadata as Record<string, unknown> : {};
-
-  return {
-    userName: sanitizeUserName(source.userName as string | undefined, email.split("@")[0] || "Athlete"),
-    displayName: sanitizeDisplayName(source.displayName as string | undefined, email.split("@")[0] || "Athlete"),
-  };
-}
-
-async function bootstrapUserData(
-  supabase: BootstrapClient,
-  userId: string,
-  email: string,
-  profileSeed: SignupProfileSeed,
-): Promise<void> {
-  const { error: profileError } = await supabase.rpc("bootstrap_user_profile", {
-    p_user_id: userId,
-    p_email: email,
-    p_user_name: profileSeed.userName,
-    p_display_name: profileSeed.displayName,
-  });
-
-  if (profileError) {
-    console.error("[auth] Failed creating user profile", {
-      email,
-      userName: profileSeed.userName,
-      error: profileError,
-    });
-    throw profileError;
-  }
-}
-
-function hasDisplayName(value: unknown) {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-async function shouldRedirectToProfileSetup(
-  supabase: BootstrapClient,
-  userId: string,
-) {
-  const { data, error } = await supabase
-    .from("userProfiles")
-    .select("displayName")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) {
-    console.error("[auth] Failed checking displayName", {
-      userId,
-      error,
-    });
-    return false;
-  }
-
-  return !hasDisplayName((data as { displayName?: string } | null)?.displayName);
-}
-
 export async function loginAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   const headerStore = await headers();
   const nextPath = normalizePostAuthPath(String(formData.get("next") ?? "").trim());
-  const identifier = String(formData.get("email") ?? "").trim();
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
-
-  if (!identifier) {
-    return { status: "error", message: "Enter your email or username." };
-  }
-
-  if (!password) {
-    return { status: "error", message: "Enter your password." };
-  }
+  const byLink = formData.get("method") === "link";
+  if (!isValidEmail(email)) return { status: "error", message: "Enter a valid email address." };
+  if (!byLink && !password) return { status: "error", message: "Enter your password." };
 
   const authConfigError = ensureAuthConfigured();
 
@@ -243,19 +115,6 @@ export async function loginAction(
   }
 
   const supabase = await createClient();
-
-  // Detect whether identifier is username or email, resolve to email for auth.
-  let email: string;
-  if (isValidEmail(identifier)) {
-    email = normalizeEmail(identifier);
-  } else {
-    // Treat as username; look up email from userProfiles.
-    const { data } = await supabase.from("userProfiles").select("email").eq("userName", identifier).limit(1).maybeSingle();
-    if (!data?.email) {
-      return { status: "error", message: getAuthActionMessage("login") };
-    }
-    email = data.email;
-  }
 
   const rateLimit = consumeRateLimit({
     key: `login:${getRequestIp(headerStore)}:${email}`,
@@ -273,36 +132,24 @@ export async function loginAction(
     return turnstileError;
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  if (byLink) {
+    const callback = new URL("/auth/confirm", getBaseUrl(headerStore));
+    callback.searchParams.set("next", nextPath);
+    const { error } = await supabase.auth.signInWithOtp({
+      email, options: { shouldCreateUser: false, emailRedirectTo: callback.toString() },
+    });
+    if (error?.status === 429) return { status: "error", message: "Please wait a minute before requesting another email." };
+    if (error && error.code !== "otp_disabled" && error.code !== "signup_disabled") {
+      return { status: "error", message: "We couldn't request a sign-in link. Try your password or sign up." };
+    }
+    return { status: "success", message: "If you have an account, check your inbox. Open the latest link in this browser." };
+  }
 
-  if (error) {
-    console.error("[auth] signInWithPassword failed", { email, error });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user || !data.session) {
     return { status: "error", message: getAuthActionMessage("login") };
   }
-
-  if (data.user?.id) {
-    try {
-      const profileSeed = getSignupProfileSeedFromMetadata(data.user.user_metadata, data.user.email ?? email);
-      await bootstrapUserData(supabase, data.user.id, data.user.email ?? email, profileSeed);
-    } catch (error) {
-      console.error("[auth] login bootstrap failed", {
-        userId: data.user.id,
-        email: data.user.email ?? email,
-        error,
-      });
-    }
-
-    const needsProfileSetup = await shouldRedirectToProfileSetup(supabase, data.user.id);
-    if (needsProfileSetup) {
-      const next = encodeURIComponent(nextPath);
-      redirect(`/profile?required=displayName&next=${next}`);
-    }
-  }
-
-  redirect(nextPath);
+  redirect(await profileDestination(supabase, data.user, nextPath));
 }
 
 export async function signUpAction(
@@ -328,16 +175,12 @@ export async function signUpAction(
     return { status: "error", message: "Passwords do not match." };
   }
 
-  let profileSeed: SignupProfileSeed;
-
-  try {
-    profileSeed = getSignupProfileSeedFromForm(formData, email);
-  } catch (error) {
-    return {
-      status: "error",
-      message: error instanceof Error ? error.message : "Invalid signup details.",
-    };
-  }
+  const displayName = String(formData.get("displayName") ?? "").trim().slice(0, 60);
+  if (!displayName) return { status: "error", message: "Enter a display name." };
+  // Private profiles cannot be searched before signup. Avoid collisions even
+  // when multiple people use the same display name or email prefix.
+  const profileSeed = { userName: "athlete" + crypto.randomUUID().replaceAll("-", ""), displayName };
+  const nextPath = normalizePostAuthPath(String(formData.get("next") ?? ""));
 
   const authConfigError = ensureAuthConfigured();
 
@@ -346,15 +189,6 @@ export async function signUpAction(
   }
 
   const supabase = await createClient();
-
-  try {
-    profileSeed.userName = await reserveAvailableUserName(supabase, profileSeed.userName);
-  } catch (error) {
-    return {
-      status: "error",
-      message: error instanceof Error ? error.message : "Unable to prepare your account details.",
-    };
-  }
 
   const rateLimit = consumeRateLimit({
     key: `signup:${getRequestIp(headerStore)}:${email}`,
@@ -376,33 +210,20 @@ export async function signUpAction(
     email,
     password,
     options: {
-      emailRedirectTo: new URL("/auth/confirm?next=/", getBaseUrl(headerStore)).toString(),
+      emailRedirectTo: new URL("/auth/confirm?next=" + encodeURIComponent(nextPath), getBaseUrl(headerStore)).toString(),
       data: profileSeed,
     },
   });
 
   if (error) {
-    console.error("[auth] signUp failed", {
-      email,
-      userName: profileSeed.userName,
-      error,
-    });
-    return { status: "error", message: getAuthActionMessage("signup") };
+    console.error("[auth] Signup failed", error.code);
+    return { status: "error", message: error.status === 429
+      ? "Please wait before trying again. Check your inbox for a confirmation email."
+      : getAuthActionMessage("signup") };
   }
-
-  if (data.session && data.user?.id) {
-    try {
-      await bootstrapUserData(supabase, data.user.id, data.user.email ?? email, profileSeed);
-    } catch (error) {
-      console.error("[auth] signup bootstrap failed", {
-        userId: data.user.id,
-        email: data.user.email ?? email,
-        userName: profileSeed.userName,
-        error,
-      });
-    }
+  if (data.session && data.user) {
+    redirect(await profileDestination(supabase, data.user, nextPath));
   }
-
   redirect("/auth/sign-up-success");
 }
 
@@ -445,7 +266,7 @@ export async function forgotPasswordAction(
   });
 
   if (error) {
-    console.error("[auth] resetPasswordForEmail failed", { email, error });
+    console.error("[auth] resetPasswordForEmail failed", error.code);
     return { status: "error", message: getAuthActionMessage("forgot-password") };
   }
 

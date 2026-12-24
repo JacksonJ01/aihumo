@@ -30,6 +30,8 @@
         "app/progress/loading.tsx",
         "app/protected/layout.tsx",
         "app/workouts/annotation/annotation-studio.tsx",
+        "components/pose/studio-review.tsx",
+        "lib/studio-proposals.ts",
         "app/workouts/loading.tsx",
         "app/workouts/workoutsSession.tsx",
         "bodyCam/useCamera.ts",
@@ -107,6 +109,7 @@
       "description": "Servers, API routes, request handlers, services, background jobs, and orchestration layers.",
       "files": [
         "app/api/health/route.ts",
+        "app/api/studio/dense/route.ts",
         "app/signout/route.ts",
         "lib/supabase/server.ts",
         "public/@mediapipe/camera_utils/camera_utils.js",

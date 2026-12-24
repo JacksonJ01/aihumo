@@ -74,22 +74,62 @@ diagnose a condition, or convert an algorithmic suggestion into verified truth.
   checkpoints may resume, but MP4 encoding is not advertised as resumable in
   the middle of an encoded file.
 
-### Expected canonical artifacts
+### Recording storage
+
+Open **Recordings** in the desktop studio. Choose a row by participant, session,
+video ID and original name. Open folder shows the recording in Explorer.
+Process runs Mode 0. After processing, Annotate and 2D or 3D graphs use the
+same local files. A Yes in Labels or Predictions means the file exists. Check
+review status and coverage before treating any labels as confirmed.
 
 ```text
-data/Mode0/S####/V####/
-    video/*_skeleton.mp4
-    parquet/*_landmarks.parquet
-    parquet/*_features.parquet
-    metadata/*_metadata.json
-    metadata/*_feature_manifest.json
-    metadata/*_quality_report.json
-    annotations/*_annotations.json
-    .processing/processing_state.json
+data/
+    recordingLibrary.json
+    <participant>/S####/
+        alignment.json
+        sharedAnnotations.json
+        V####/
+            recording.json
+            original.<extension>
+            skeleton.mp4
+            landmarks.parquet
+            features.parquet
+            metadata.json
+            featureManifest.json
+            quality.json
+            performance.json
+            annotations.json
+            annotations.parquet
+            repSummary.json
+            predictions.json
+            movementLibrary/
+            history/
+            exports/
+            .processing/
 ```
 
-Profiles may intentionally omit some optional visual outputs. The source video
-is not one of the generated artifacts and must not be overwritten.
+Keep recordingLibrary.json at the library root. New empty desktop libraries
+are initialized by the application controller. Unmarked external output
+locations retain legacy behavior. Choose a library root, not an individual
+recording folder, as the default output. Keep the entire folder together.
+
+- Single video and batch use the same participant namespace. Mode 5 saves a
+  camera original before analysis. recording.json preserves its original name.
+- Only files produced for a particular profile and workflow will exist.
+  The optional overlay is skeleton.mp4. The native frame index and timestamps
+  in features.parquet are the alignment keys. Analysis proposals live in
+  predictions.json. Manual annotations.json is authoritative. Never use predictions
+  as verified labels. Derived summaries can be rebuilt from the annotation JSON.
+- For two-camera work choose a session with exactly two processed recordings.
+  alignment.json preserves their clock maps. A shared edit writes each camera's
+  native labels and a shared ID index. More than two recordings may be batched.
+- For imported results without checkpoints, choose Process from Recordings to
+  offer a new video ID. Keep the original results and annotations. A compatible
+  existing checkpoint resumes or reuses its saved results. Do not copy labels
+  to a new video until you have verified frame mapping.
+- Standard saves keep earlier annotation JSON, predictions and feature revisions
+  under history. Keep independent backups. Linked files protect against replacement,
+  not against in-place edits. No old mode folder is needed by the managed library.
 
 ## Recovery, cancellation, and failures
 
@@ -152,6 +192,24 @@ Suggestions remain pending until a person accepts, edits, or rejects them. A
 suggestion may be uncertain or absent. Do not convert tracking anomalies into
 form labels without review.
 
+- In Mode 1, manual rows and proposals you accept or edit live in
+  `annotations.json`. The separate `predictions.json` retains original boundaries
+  and review decisions. A draft is never a training label. Keep legacy manual
+  rows without review fields. Explicit Activity takes priority over overlapping
+  Other intervals when building targets. For Active 0–300 and Idle 301–600,
+  Other 299–302 cannot change the 301 active frames.
+- When fewer than 10% of the first 340 frames have pose detections, inspect the
+  possible setup period in Review suggestions. For old sessions, edit and save
+  a genuine setup row to confirm it. Untouched legacy auto-setup rows are
+  excluded from training and remain visible for review.
+- Under Analyze Automatically, Form review on the experimental rules path can
+  propose a left/right difference for squats or push-ups. Confirm the camera
+  angle and tracking before classifying form. With Exercise off, no new
+  exercise hint is attached to those rules proposals.
+- After a failed completion save, ordinary Save keeps the previous session
+  status. Resolve the problem and choose Mark session complete again. A
+  derived export error after a successful JSON save is a separate issue.
+
 ## Mode 1B — two-camera alignment and annotation
 
 - Alignment accepts exactly two recordings.
@@ -187,11 +245,32 @@ form labels without review.
 
 - Export only reviewed repetitions from completed or deliberately reviewed
   annotation sessions.
-- Movement encodings are versioned and deduplicated by content fingerprint.
+- Re-import the reviewed JSON after edits or deletions. Mode 4 refreshes
+  the entries for that annotation source and recomputes the remaining PCA
+  projections. Version history preserves the previous manifest. Check the
+  recording IDs before comparing exercises.
+- A usable rep has a complete frame range, at least 80% tracked frames when
+  pose flags exist, and at least 80% of frames with finite measurements per
+  group. Gaps over 0.2 seconds are excluded where a pose clock exists.
+  Without a clock, allow at most two consecutive missing detections. Check
+  the reported exclusions. These are conservative data-quality thresholds,
+  not evidence that a rep or form label is correct.
 - Preserve repetition duration, source references, feature selection, temporal
   normalization, and encoding parameters.
 - PCA proximity and nearest neighbors are similarity evidence, not proof that
   two exercises are identical.
+
+## Mode 5 capture format
+
+Choose **Record & Analyze**. **Compact MP4** is the default for smaller files.
+Lossy compression can change detected landmarks and their derivatives.
+For derivative comparisons choose **Lossless RGB MP4** with FFmpeg and
+libx264rgb installed. It retains the decoded pixels and needs a fast disk
+with substantial space. New lossless captures require at least 5.5 GB free
+and check space during recording. The file can be several GB for a short
+clip. Run a short hardware check first. Camera timing, visibility and
+the original video compression still affect results. Do not re-record
+an existing source to improve quality. Process that source directly.
 
 ## Dataset and model preparation
 
@@ -302,28 +381,35 @@ and compares generated landmarks and features with the existing reference. It
 requires the local source video, reference Parquets, MediaPipe model, time, and
 substantial temporary storage, so it is not part of routine regression runs.
 
+In PowerShell, start in AIHMapps and run `Set-Location AiHuMoPipeline`.
+The commands use the workspace environment one level up. The full option
+discovers ordinary test files in addition to the contract. The field test
+requires a completed reference. Set `AIHUMO_LIVE_QA_LOSSLESS=1` in the
+environment for lossless QA with separate angular velocity and acceleration
+checks. Leave it unset to exercise the standard compact writer.
+
 Run the contract only:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\test_pipeline_rulebook.py -q
+..\.venv\Scripts\python.exe -m pytest tests\test_pipeline_rulebook.py -q
 ```
 
 Run every mandatory rule's evidence:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py
+..\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py
 ```
 
 Run rule evidence plus the broader regression suites:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py --full
+..\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py --full
 ```
 
 Run full assurance plus the configured real-video field validation:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py --field
+..\.venv\Scripts\python.exe scripts\run_pipeline_assurance.py --field
 ```
 
 The JSON assurance contract is the machine-readable coverage matrix. Adding or

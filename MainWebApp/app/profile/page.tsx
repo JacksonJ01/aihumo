@@ -8,6 +8,7 @@ import {
 } from "@/components/app/page-primitives";
 import { ProfileInlineEditor } from "@/components/app/profile-inline-editor";
 import { getProfileData } from "../../lib/site-data";
+import Link from "next/link";
 import { Suspense } from "react";
 
 function ProfilePageFallback() {
@@ -31,7 +32,7 @@ function ProfilePageFallback() {
 async function ProfilePageContent() {
   const profileData = await getProfileData();
   const { profile, email } = profileData.data;
-  const isProfileEmpty = profileData.source === "empty";
+  const isProfileEmpty = profileData.source !== "live";
 
   return (
     <AppPage>
@@ -63,7 +64,11 @@ async function ProfilePageContent() {
         }
       />
 
-      <ProfileInlineEditor profile={profile} />
+      {profileData.viewerState === "authenticated" && profileData.source !== "unavailable" ? (
+        <ProfileInlineEditor profile={profile} />
+      ) : (
+        <Link className="button-primary" href="/auth/login?next=/profile">Sign in to your profile</Link>
+      )}
     </AppPage>
   );
 }

@@ -8,6 +8,10 @@ import pytest
 
 AppsRoot = Path(__file__).resolve().parent
 WorkspaceRoot = AppsRoot.parent
+if str(AppsRoot) not in sys.path:
+    sys.path.insert(0, str(AppsRoot))
+from workspaceBootstrap import bindWorkspacePackage
+bindWorkspacePackage()
 PipelineSrc = AppsRoot / "AiHuMoPipeline" / "src"
 for candidate in (WorkspaceRoot, PipelineSrc):
     if candidate.is_dir() and str(candidate) not in sys.path:

@@ -220,6 +220,13 @@ def build_dataset_experiment(
         video_id = str(row["video_id"])
         default_feature = f"data/{session_id}/{video_id}/parquet/{video_id}_features.parquet"
         default_annotation = f"data/{session_id}/{video_id}/annotations/{video_id}_annotations.json"
+        if (root / "data/recordingLibrary.json").is_file():
+            participant = str(row.get("participant_id", "")).strip()
+            if not participant or any(Path(v).name != v or v in {".",".."} for v in (participant,session_id,video_id)):
+                raise ValueError("A participant, session and video ID are required for library training.")
+            folder = Path("data") / participant / session_id / video_id
+            default_feature = str(folder / "features.parquet")
+            default_annotation = str(folder / "annotations.json")
         feature_path = _resolve_artifact(root, row, "features_path", default_feature).resolve()
         annotation_path = _resolve_artifact(root, row, "annotation_json", default_annotation)
         if not feature_path.exists() or not annotation_path.exists():

@@ -22,11 +22,11 @@ def main() -> None:
     if not input_root.is_absolute():
         input_root = root / input_root
 
-    paths = sorted(input_root.glob("**/*_landmarks.parquet"))
+    paths = sorted([*input_root.rglob("*_landmarks.parquet"), *input_root.rglob("landmarks.parquet")])
     if not paths:
         raise RuntimeError(f"No landmark Parquet files found under {input_root}")
     for path in paths:
-        output = path.with_name(path.name.replace("_landmarks.parquet", "_features.parquet"))
+        output = path.with_name("features.parquet") if path.name == "landmarks.parquet" else path.with_name(path.name.replace("_landmarks.parquet", "_features.parquet"))
         assert_single_canonical_feature_parquet(path.parent, path.name.replace("_landmarks.parquet", ""), output)
         if output.exists():
             raise FileExistsError(

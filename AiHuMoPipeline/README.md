@@ -1,5 +1,8 @@
 # AIHuMo Pipeline
 
+Open **Recordings** to browse, process, annotate or graph a workout. See the [recording storage guide](docs/AIHUMO_PIPELINE_RULEBOOK.md#recording-storage).
+
+
 AIHuMo Pipeline is a modular computer-vision and machine-learning system for exercise recognition, repetition analysis, movement-phase detection, form analysis, and future real-time inference. It is the human-movement application inside AIHM Workspace.
 
 The [GitHub releases page](https://github.com/JacksonJ01/aihumo/releases)
@@ -697,3 +700,32 @@ annotation persistence does not change the feature Parquet. The script uses a
 temporary directory and does not touch project data.
 
 
+
+
+## Optional angular travel
+
+Set `features.angularTravel.enabled` to `true` in the processing configuration
+to emit cumulative angular travel columns alongside generated anatomical angles.
+The default is disabled. Values sum absolute changes in unsigned joint angles
+in degrees. Missing values and nonconsecutive frames are not bridged. A valid
+sample after a gap resumes the previous total. These columns are diagnostic
+outputs and are not automatically selected as model inputs.
+
+This implementation is an independent interpretation of the documented angular
+travel requirement. Compare it with Beacon's source when that source is available.
+Run `python -m pytest AiHuMoPipeline/tests/test_motionTravel.py -q` from the
+workspace root with the workspace and pipeline source on the Python path.
+
+### Analyze Automatically in the desktop workspace
+Launch the AIHM Workspace from its desktop shortcut or run
+`.\.venv\Scripts\python.exe main.py` from the AIHMapps root. Open AiHuMo
+Data Studio, Mode 1, then Temporal Annotations or Both. Choose Analyze
+Automatically and review the pending suggestions. The worker uses the same
+interpreter as the workspace and reads the current recording's Parquet.
+The bundled model in assets/denseReview requires scikit-learn 1.10.0.
+Its checksum is pinned in src/aihumo/denseReview.py. The feature clock and
+geometry must be continuous and refer to one tracked subject. Exercise votes
+are provisional, and bilateral differences require human review. Running
+analysis replaces pending dense suggestions but preserves reviewed decisions.
+No external research folder, training recordings or temporary packages are
+needed for inference. The legacy packaged executable is not updated.

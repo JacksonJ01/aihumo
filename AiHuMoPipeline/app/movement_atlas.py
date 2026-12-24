@@ -82,6 +82,7 @@ class MovementAtlasWindow(QMainWindow):
     def _discover_manifest(self):
         if self.output_root.is_dir():
             paths = sorted(self.output_root.glob("S*/movement_library/movement_encoding_manifest.json"))
+            paths += sorted(self.output_root.glob("*/S*/V*/movementLibrary/movement_encoding_manifest.json"))
             if paths:
                 self.manifest_path = paths[-1]
                 self._output_session_dir = self.manifest_path.parent.parent
@@ -104,11 +105,13 @@ class MovementAtlasWindow(QMainWindow):
             document = json.loads(annotation_path.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
             return None
-        recorded_source = document.get("metadata", {}).get("features_parquet")
-        if recorded_source and Path(recorded_source).is_file():
-            return Path(recorded_source)
+        if annotation_path.name == "annotations.json" and annotation_path.with_name("features.parquet").is_file():
+            return annotation_path.with_name("features.parquet")
+        recorded_source = document.get("features_parquet") or document.get("metadata", {}).get("features_parquet")
+        if recorded_source and (annotation_path.parent / recorded_source).is_file():
+            return annotation_path.parent / recorded_source
         recording = annotation_path.parent.parent
-        video_id = str(document.get("metadata", {}).get("video_id") or "").strip()
+        video_id = str(document.get("video_id") or document.get("metadata", {}).get("video_id") or "").strip()
         preferred = recording / "parquet" / f"{video_id}_features.parquet" if video_id else None
         if preferred and preferred.is_file():
             return preferred
@@ -121,13 +124,14 @@ class MovementAtlasWindow(QMainWindow):
             self,
             "Add completed annotation data",
             str(self.processed_root or Path.cwd()),
-            "AIHuMo annotations (*_annotations.json);;JSON (*.json)",
+            "AIHuMo annotations (annotations.json *_annotations.json);;JSON (*.json)",
         )
         if not paths:
             return None
         output = self._movement_library_output()
         missing: list[str] = []
         failed: list[str] = []
+        excluded = []
         exported = 0
         manifest_path: Path | None = None
         for value in paths:
@@ -140,10 +144,12 @@ class MovementAtlasWindow(QMainWindow):
                 result = export_movement_encodings(
                     features,
                     annotation,
-                    output,
+                    features.parent / "movementLibrary" if features.name == "features.parquet" else output,
                     config=EncodingConfig(sample_points=32, feature_group="angles_distances_motion"),
                 )
                 exported += len(result.get("exported", []))
+                excluded.extend(f"{annotation.parent.name} {item['annotation_id']} — {item['reason']}"
+                                for item in result.get("excluded", []))
                 manifest_path = Path(result["manifest_path"])
             except Exception as exc:
                 failed.append(f"{annotation.name}: {type(exc).__name__}: {exc}")
@@ -151,6 +157,8 @@ class MovementAtlasWindow(QMainWindow):
             self.manifest_path = manifest_path
             self._reload()
         details = [f"Added or refreshed {exported:,} encoding record(s)."]
+        if excluded:
+            details.append(f"Excluded {len(excluded)} rep or group entries. " + " | ".join(excluded[:8]))
         if missing:
             details.append("No uniquely matching feature Parquet: " + ", ".join(missing))
         if failed:

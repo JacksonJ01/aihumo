@@ -510,7 +510,7 @@ export default function NavBar() {
 
   // Responsive detection for mobile menu
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)');
+    const mq = window.matchMedia('(max-width: 1100px)');
     const set = () => {
       setIsMobile(!!mq.matches);
       if (!mq.matches) {
@@ -546,11 +546,9 @@ export default function NavBar() {
           {isOffline ? 'Auth temporarily unavailable (offline)' : 'Auth temporarily unavailable. Retrying...'}
         </div>
       ) : null}
-      <div style={{ display: 'flex', alignItems: 'center', padding: '0 60px', whiteSpace: 'nowrap', height: 80, color: 'white' }}>
-        {/* Left: logo (hidden on mobile, moved to center) */}
+      <div style={{ display: 'flex', alignItems: 'center', padding: isMobile ? '0 14px' : '0 60px', whiteSpace: 'nowrap', height: isMobile ? 60 : 80, color: 'white' }}>
         <div style={{ flex: '0 0 auto' }}>
-          {!isMobile && (
-            <Link
+          <Link
               href="/"
               style={{
                 ...navItemBase,
@@ -566,11 +564,8 @@ export default function NavBar() {
               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = ''; }}
             >
               AIHM
-            </Link>
-          )}
+          </Link>
         </div>
-
-        {/* Center: main nav - centered (on mobile: logo centered) */}
         <div style={{ flex: '1 1 auto', display: 'flex', justifyContent: 'center' }}>
           {!isMobile ? (
             <nav style={{ display: 'flex', gap: 28, alignItems: 'center', flexWrap: 'nowrap' }}>
@@ -714,7 +709,7 @@ export default function NavBar() {
           {isMobile && !isAuthChecking ? (
             <button
               ref={mobileMenuButtonRef}
-              aria-label="Open menu"
+              aria-expanded={mobileMenuOpen} aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               onClick={() => setMobileMenuOpen(v => !v)}
               style={{
                 whiteSpace: 'nowrap',
@@ -726,7 +721,7 @@ export default function NavBar() {
                 colorScheme: 'dark',
                 fontSize: 24,
                 lineHeight: 1,
-                padding: 0,
+                minWidth: 44, minHeight: 44, padding: 0,
               }}
             >
               ☰
@@ -736,7 +731,7 @@ export default function NavBar() {
           {!isAuthChecking && !isSignedIn ? (
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
               <Link
-                href="/auth/login"
+                href={pathname === "/workouts/annotation" ? "/auth/login?next=/workouts/annotation" : "/auth/login"}
                 style={{
                   ...navItemBase,
                   textDecoration: 'none',
@@ -748,7 +743,7 @@ export default function NavBar() {
                 Sign in
               </Link>
               <Link
-                href="/auth/sign-up"
+                href={pathname === "/workouts/annotation" ? "/auth/sign-up?next=/workouts/annotation" : "/auth/sign-up"}
                 style={{
                   ...navItemBase,
                   textDecoration: 'none',
@@ -829,7 +824,7 @@ export default function NavBar() {
                       Profile Settings
                     </button>
                   ) : (
-                    <Link href="/auth/login" onClick={() => setProfileOpen(false)} style={{ whiteSpace: 'nowrap', color: 'inherit' }}>Sign in</Link>
+                    <Link href={pathname === "/workouts/annotation" ? "/auth/login?next=/workouts/annotation" : "/auth/login"} onClick={() => setProfileOpen(false)} style={{ whiteSpace: 'nowrap', color: 'inherit' }}>Sign in</Link>
                   )}
                   <Link href="/help" onClick={() => setProfileOpen(false)} style={{ whiteSpace: 'nowrap', color: 'inherit' }}>Help / Docs</Link>
                   {isSignedIn ? (
@@ -852,7 +847,7 @@ export default function NavBar() {
 
       {/* Mobile menu panel (simple vertical menu) */}
       {isMobile && mobileMenuOpen && (
-        <div ref={mobileMenuRef} style={{ position: 'absolute', top: '100%', left: 0, right: 0, backgroundColor: '#000', color: 'white', padding: 12, boxShadow: '0 6px 18px rgba(0,0,0,0.12)', zIndex: 9999, colorScheme: 'dark' }}>
+        <div ref={mobileMenuRef} style={{ maxHeight: 'calc(100dvh - 80px)', overflowY: 'auto', position: 'absolute', top: '100%', left: 0, right: 0, backgroundColor: '#000', color: 'white', padding: 12, boxShadow: '0 6px 18px rgba(0,0,0,0.12)', zIndex: 9999, colorScheme: 'dark' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <>
               <div>
@@ -917,7 +912,7 @@ export default function NavBar() {
                 >
                   Profile ▾
                 </button>
-                <div style={{ overflow: 'hidden', maxHeight: profileMobileOpen ? 220 : 0, opacity: profileMobileOpen ? 1 : 0, transition: 'max-height 220ms ease, opacity 180ms ease' }}>
+                <div style={{ overflow: 'hidden', maxHeight: profileMobileOpen ? 260 : 0, opacity: profileMobileOpen ? 1 : 0, transition: 'max-height 220ms ease, opacity 180ms ease' }}>
                   <div style={{ paddingLeft: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {isSignedIn ? (
                       <button
@@ -928,10 +923,10 @@ export default function NavBar() {
                         Profile Settings
                       </button>
                     ) : (
-                      <Link href="/auth/login" onClick={() => { setMobileMenuOpen(false); setProfileMobileOpen(false); setActiveFor(null); }} style={{ color: 'white' }}>Sign in</Link>
+                      <Link href={pathname === "/workouts/annotation" ? "/auth/login?next=/workouts/annotation" : "/auth/login"} onClick={() => { setMobileMenuOpen(false); setProfileMobileOpen(false); setActiveFor(null); }} style={{ color: 'white' }}>Sign in</Link>
                     )}
                     {!isSignedIn ? (
-                      <Link href="/auth/sign-up" onClick={() => { setMobileMenuOpen(false); setProfileMobileOpen(false); setActiveFor(null); }} style={{ color: 'white' }}>Sign up</Link>
+                      <Link href={pathname === "/workouts/annotation" ? "/auth/sign-up?next=/workouts/annotation" : "/auth/sign-up"} onClick={() => { setMobileMenuOpen(false); setProfileMobileOpen(false); setActiveFor(null); }} style={{ color: 'white' }}>Sign up</Link>
                     ) : null}
                     <Link href="/help" onClick={() => { setMobileMenuOpen(false); setProfileMobileOpen(false); setActiveFor(null); }} style={{ color: 'white' }}>Help / Docs</Link>
                   </div>
@@ -989,7 +984,7 @@ export default function NavBar() {
                   Complete your user profile
                 </h3>
                 <p style={{ marginTop: 8, fontSize: 13, lineHeight: 1.5, color: '#475569' }}>
-                  Required fields are based on your userProfiles table and username/email uniqueness is enforced.
+                  Your sign-in email is managed by your account.
                 </p>
               </div>
               <button
@@ -1003,7 +998,7 @@ export default function NavBar() {
             </div>
 
             <form action={handleProfileSettingsSubmit} style={{ marginTop: 16, display: 'grid', gap: 12 }}>
-              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
                 <label style={{ display: 'grid', gap: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>Username *</span>
                   <input name="userName" required defaultValue={profileValues.userName} style={{ border: '1px solid #dbe3ee', borderRadius: 12, padding: '10px 12px', fontSize: 14 }} />
@@ -1015,8 +1010,8 @@ export default function NavBar() {
                 </label>
 
                 <label style={{ display: 'grid', gap: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>Email *</span>
-                  <input name="email" type="email" required defaultValue={profileValues.email} style={{ border: '1px solid #dbe3ee', borderRadius: 12, padding: '10px 12px', fontSize: 14 }} />
+                  <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>Sign-in email</span>
+                  <input name="email" type="email" readOnly defaultValue={profileValues.email} style={{ border: '1px solid #dbe3ee', borderRadius: 12, padding: '10px 12px', fontSize: 14 }} />
                 </label>
 
                 <label style={{ display: 'grid', gap: 6 }}>

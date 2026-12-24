@@ -451,6 +451,14 @@ class FeatureEngine:
 
         timestamps = pd.to_numeric(df["timestamp_s"], errors="coerce").to_numpy(dtype=float)
         consecutive = _consecutive_frames(df)
+        generated_groups["angularTravel"] = []
+        if self.feature_cfg.get("angularTravel", {}).get("enabled", False):
+            from .motionTravel import cumulativeAngularTravel
+            for name in generated_groups["angles"]:
+                # Anatomical angles use unsigned degrees in [0, 180].
+                column = "angularTravel" + "".join(part[:1].upper() + part[1:] for part in name.split("_"))
+                additions[column] = cumulativeAngularTravel(additions[name], consecutive)
+                generated_groups["angularTravel"].append(column)
         motion_spaces = self.feature_cfg.get("temporal", {}).get("spaces")
         if motion_spaces is None:
             motion_spaces = ["torso_combined_width"] if normalized_spaces else ["raw"]
@@ -911,8 +919,8 @@ def build_features(
     from .storage import load_json, save_parquet_atomic
 
     path = Path(input_path)
-    if frame_size is None and path.stem.endswith("_landmarks"):
-        name = path.stem.removesuffix("_landmarks") + "_metadata.json"
+    if frame_size is None and (path.stem.endswith("_landmarks") or path.name == "landmarks.parquet"):
+        name = "metadata.json" if path.name == "landmarks.parquet" else path.stem.removesuffix("_landmarks") + "_metadata.json"
         for sidecar in (path.parent.parent / "metadata" / name, path.with_name(name)):
             if sidecar.is_file():
                 try:
@@ -924,5 +932,33 @@ def build_features(
                 except (OSError, ValueError, KeyError, TypeError):
                     LOGGER.warning("Could not read video dimensions from %s", sidecar)
     result = FeatureEngine(cfg).build(pd.read_parquet(path), frame_size=frame_size)
+    validateMotion(result.dataframe)
     save_parquet_atomic(result.dataframe, output_path, metadata=review_schema_metadata(result.dataframe.columns))
     return {"feature_count": len(result.feature_columns), "features": result.feature_columns, "rows": len(result.dataframe), "manifest": result.feature_manifest}
+
+
+def validateMotion(df):
+    """Audit exported vector derivatives independently using backward differences."""
+    time = df["timestamp_s"].to_numpy(dtype=float)
+    dt = np.diff(time)
+    if not np.isfinite(time).all() or (dt <= 0).any():
+        raise ValueError("Motion requires strictly increasing finite timestamps")
+    valid = _consecutive_frames(df)
+    def check(name, expected):
+        actual = df[name].to_numpy(dtype=float)
+        good = np.isclose(actual, expected, equal_nan=True, rtol=1e-5, atol=1e-7)
+        if not good.all():
+            raise ValueError(f"Invalid motion {name} at row {np.flatnonzero(~good)[0]}")
+    for prefix in sorted({c[:-2] for c in df if c.endswith(("_vx", "_ax"))}):
+        axes = "xyz" if prefix+"z" in df else "xy"
+        pos = df[[prefix+a for a in axes]].to_numpy(dtype=float)
+        for kind, magnitude in (("v","speed"), ("a","acceleration_magnitude")):
+            delta = np.diff(pos,axis=0)
+            pos = np.full_like(pos,np.nan)
+            pos[1:] = delta / dt[:,None]
+            pos[~valid | ~np.isfinite(pos).all(axis=1)] = np.nan
+            if prefix+kind+"x" in df:
+                for i,a in enumerate(axes):
+                    check(prefix+kind+a,pos[:,i])
+            if prefix+magnitude in df:
+                check(prefix+magnitude,np.linalg.norm(pos,axis=1))

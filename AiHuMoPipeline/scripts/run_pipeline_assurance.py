@@ -37,6 +37,12 @@ def targets(*, full: bool, field: bool = False) -> list[str]:
     if not full and not field:
         return [contract_test, *evidence]
     suites = [suite["path"] for suite in contract["supplemental_suites"]]
+    fieldPaths = {suite["path"] for suite in contract.get("field_suites", [])}
+    # A contract can lag new tests. Include every ordinary suite even when
+    # the rulebook only names a single case from it.
+    suites.extend(path.relative_to(PROJECT_ROOT).as_posix()
+                  for path in sorted((PROJECT_ROOT / "tests").rglob("test*.py"))
+                  if path.relative_to(PROJECT_ROOT).as_posix() not in fieldPaths)
     suite_paths = set(suites)
     uncovered_evidence = [node for node in evidence if node.split("::", 1)[0] not in suite_paths]
     selected = [contract_test, *suites, *uncovered_evidence]

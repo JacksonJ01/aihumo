@@ -181,12 +181,12 @@ class TimestampedCapture:
 def open_review_video(path: Path, metadata: dict, frame_count: int, *, timestamps=None):
     """Prefer the recorded clean source when its identity and frame mapping match."""
     processed = metadata.get("processed_video")
-    registered = bool(processed and Path(processed).resolve() == path.resolve())
-    baked = registered or path.stem.endswith("_skeleton")
+    registered = bool(processed and (path.parent / processed).resolve() == path.resolve())
+    baked = (registered and path.stem != "original") or path.stem.endswith("_skeleton") or path.name == "skeleton.mp4"
     source = metadata.get("source_video")
     fingerprint = metadata.get("source_fingerprint", {})
     if registered and source and fingerprint.get("size_bytes") is not None:
-        clean = Path(source)
+        clean = path.parent / source
         if clean.is_file() and clean.resolve() != path.resolve():
             info = clean.stat()
             if info.st_size == fingerprint["size_bytes"] and info.st_mtime_ns == fingerprint.get("modified_ns"):

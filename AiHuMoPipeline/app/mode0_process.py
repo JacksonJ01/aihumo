@@ -256,9 +256,18 @@ class ProcessVideoDialog(QDialog):
         return row
 
     def browse_video(self):
-        start_dir = self.preferences.values.default_source_directory or ""
+        start_dir = self.preferences.values.default_source_directory or str(Path(self.output_edit.text()).parent)
         path, _ = QFileDialog.getOpenFileName(self, "Select source video", start_dir, "Video Files (*.mp4 *.mov *.avi *.mkv *.webm);;All Files (*)")
         if path:
+            from aihumo.recordings import recordingFolder
+            folder = recordingFolder(path)
+            if folder and (folder / "recording.json").exists():
+                original = next(folder.glob("original.*"))
+                self.participant_edit.setText(folder.parent.parent.name)
+                self.output_edit.setText(str(folder.parent.parent))
+                self.session_edit.setText(folder.parent.name)
+                self.video_id_edit.setText(folder.name)
+                path = str(original)
             self.video_edit.setText(path)
 
     def restore_setup(self, video, fields):

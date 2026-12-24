@@ -30,7 +30,7 @@ def save_parquet_atomic(df: pd.DataFrame, path: str | Path, *, metadata: dict[by
         b"aihumo.index": b"false",
         **(metadata or {}),
     })
-    return save_arrow_parquet_atomic(table, path)
+    return save_arrow_parquet_atomic(table, path, verify=True)
 
 
 def save_arrow_parquet_atomic(table: pa.Table | pa.RecordBatchReader, path: str | Path, *,
@@ -67,6 +67,8 @@ def save_arrow_parquet_atomic(table: pa.Table | pa.RecordBatchReader, path: str 
         # user-visible failure.
         for attempt in range(6):
             try:
+                from .recordings import archiveVersion
+                archiveVersion(path)
                 os.replace(temp_path, path)
                 break
             except PermissionError:
@@ -86,6 +88,8 @@ def load_parquet(path: str | Path) -> pd.DataFrame:
 
 
 def annotation_json_for_features(features: Path) -> Path:
+    if features.name == "features.parquet":
+        return features.with_name("annotations.json")
     name = features.stem.replace("_features", "_annotations") + ".json"
     return features.parent.parent / "annotations" / name
 
@@ -130,6 +134,8 @@ def save_json_atomic(data: dict[str, Any], path: str | Path) -> Path:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+        from .recordings import archiveVersion
+        archiveVersion(path)
         os.replace(temp_path, path)
         return path
     finally:

@@ -165,7 +165,7 @@ export async function updateProfileFieldAction(
   const userId = data.claims.sub;
   const field = String(formData.get("field") ?? "").trim();
 
-  if (!isEditableProfileField(field)) {
+  if (!isEditableProfileField(field) || field === "email") {
     return { status: "error", message: "Choose a valid profile field to update." };
   }
 
@@ -184,23 +184,13 @@ export async function updateProfileFieldAction(
     }
   }
 
-  if (field === "email") {
-    if (!isValidEmail(nextProfile.email)) {
-      return { status: "error", message: "Enter a valid email address." };
-    }
-
-    const taken = await isEmailTaken(supabase, nextProfile.email, userId);
-    if (taken) {
-      return { status: "error", message: `Email "${nextProfile.email}" is already used by another profile.` };
-    }
-  }
 
   const { error: profileError } = await supabase
     .from("userProfiles")
-    .upsert(nextProfile, { onConflict: "id" });
+    .update({ [field]: nextProfile[field] }).eq("id", userId).select("id").single();
 
   if (profileError) {
-    return { status: "error", message: profileError.message || "Could not update your profile right now." };
+    return { status: "error", message: profileError.code === "23505" ? "That username is unavailable." : "Could not update your profile right now." };
   }
 
   revalidatePath("/profile");
@@ -234,7 +224,7 @@ export async function updateProfileAction(
     return { status: "error", message: `Username "${resolvedUserName}" is already taken. Try another.` };
   }
 
-  const resolvedEmail = sanitizeText(formData.get("email"), existingProfile?.email || data.claims.email || "", 254);
+  const resolvedEmail = data.claims.email || existingProfile?.email || "";
 
   if (!resolvedEmail || !isValidEmail(resolvedEmail)) {
     return { status: "error", message: "Enter a valid email address." };
@@ -266,7 +256,7 @@ export async function updateProfileAction(
     .upsert(profilePayload, { onConflict: "id" });
 
   if (profileError) {
-    return { status: "error", message: profileError.message || "Could not update your profile right now." };
+    return { status: "error", message: profileError.code === "23505" ? "That username is unavailable." : "Could not update your profile right now." };
   }
 
   revalidatePath("/profile");
