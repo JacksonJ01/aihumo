@@ -71,6 +71,11 @@ def prepareOriginal(source, folder, ids):
         if not source.samefile(target) and digest(source) != digest(target):
             raise FileExistsError('Choose another video ID. The saved original is different.')
     else:
+        if (folder / "annotations.json").exists():
+            raise FileExistsError(
+                "This recording has annotations but its original is missing. "
+                "Restore the original or choose another video ID."
+            )
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             staged = Path(tmp) / target.name
             shutil.copy2(source, staged)

@@ -44,3 +44,27 @@ def testReviewHistory(tmp_path):
     save_json_atomic({"auto":3},tmp_path/"predictions.json")
     assert load_json(labels)=={"manual":2}
     assert load_json(tmp_path/"history/annotations0001.json")=={"manual":1}
+
+
+def testMissingOriginalWithAnnotations(tmp_path):
+    folder = tmp_path / "Jax" / "S0001" / "V0001"
+    folder.mkdir(parents=True)
+    ids = dict(participant_id="Jax", session_id="S0001", video_id="V0001")
+    record = folder / "recording.json"
+    labels = folder / "annotations.json"
+    save_json_atomic({"original": "original.mp4", "originalName": "prior.mp4"}, record)
+    save_json_atomic({"annotations": [{"start_frame": 1, "end_frame": 3}]}, labels)
+    before = (record.read_bytes(), labels.read_bytes())
+    other = tmp_path / "different.mp4"
+    other.write_bytes(b"different recording")
+
+    with pytest.raises(FileExistsError, match="original is missing"):
+        prepareOriginal(other, folder, ids)
+    assert not list(folder.glob("original.*"))
+    assert (record.read_bytes(), labels.read_bytes()) == before
+
+    newFolder = folder.with_name("V0002")
+    saved = prepareOriginal(other, newFolder, dict(ids, video_id="V0002"))
+    assert saved.read_bytes() == other.read_bytes()
+    assert not (newFolder / "annotations.json").exists()
+    assert (record.read_bytes(), labels.read_bytes()) == before
