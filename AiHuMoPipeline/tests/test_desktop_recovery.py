@@ -1664,6 +1664,49 @@ def test_preparation_saves_hip_midpoint_for_graph_and_mirror(qt_app, tmp_path, m
         studio.close()
 
 
+def test_migrated_recording_folder_skeleton_toggle(qt_app, tmp_path, monkeypatch):
+    from app.mode1_annotation import open_annotation_studio
+
+    folder = tmp_path / "Jax" / "S0001" / "V0001"
+    folder.mkdir(parents=True)
+    save_json_atomic({"version": 1}, tmp_path / "recordingLibrary.json")
+    save_json_atomic({"original": "original.mp4"}, folder / "recording.json")
+    save_json_atomic({
+        "source_video": "original.mp4", "processed_video": "skeleton.mp4",
+        "migration": "Rebuilt from saved landmarks", "sourceLandmarksSha256": "fixture",
+        "resolution": {"width": 160, "height": 120},
+    }, folder / "metadata.json")
+    write_video(folder / "original.mp4", 12)
+    write_video(folder / "skeleton.mp4", 12)
+    pd.DataFrame({
+        "frame_id": range(12), "timestamp_s": np.arange(12) / 24,
+        "pose_present": True, "lm24_x": 0.65, "lm24_y": 0.55,
+    }).to_parquet(folder / "features.parquet")
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(folder))
+    window = open_annotation_studio(output_root=tmp_path)
+    try:
+        qt_app.processEvents()
+        assert window.annotation_json_path == folder / "annotations.json"
+        assert window._decode_path == folder / "original.mp4"
+        assert window.skeleton_button.isEnabled()
+        window.skeleton_button.setChecked(False)
+        clean = window.video_label.pixmap().toImage()
+        window.skeleton_button.click()
+        assert window.video_label.pixmap().toImage() != clean
+        window.skeleton_button.click()
+        assert window.video_label.pixmap().toImage() == clean
+    finally:
+        window.close()
+
+    write_video(folder / "original.mp4", 24)
+    window = open_annotation_studio(output_root=tmp_path)
+    try:
+        assert window._decode_path == folder / "skeleton.mp4"
+        assert not window.skeleton_button.isEnabled()
+    finally:
+        window.close()
+
+
 def test_clean_video_skeleton_toggle_and_buffered_forward_frames(qt_app, tmp_path, monkeypatch):
     from app import playback
     from app.mode1_annotation import open_annotation_studio

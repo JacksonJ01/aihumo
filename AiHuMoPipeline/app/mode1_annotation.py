@@ -2966,13 +2966,23 @@ def open_annotation_studio(parent=None, video_path=None, parquet_path=None, *,
                            metadata_path=None, annotation_json_path=None,
                            frame_jump=DEFAULT_FRAME_JUMP, preferences=None,
                            output_root: str | Path | None = None):
+    from aihumo.recordings import companions, managed
     if video_path is None:
-        start_dir = getattr(getattr(preferences, "values", None), "default_skeleton_directory", "") or ""
-        video_path, _ = QFileDialog.getOpenFileName(parent, "Open recording", start_dir or str(output_root or ""), "Recording (*.mp4 *.mov *.avi *.mkv *.parquet *.json);;All Files (*)")
+        if output_root and managed(output_root):
+            video_path = QFileDialog.getExistingDirectory(
+                parent, "Select recording folder (participant / session / video)", str(output_root),
+            )
+        else:
+            start_dir = getattr(getattr(preferences, "values", None), "default_skeleton_directory", "") or ""
+            video_path, _ = QFileDialog.getOpenFileName(
+                parent, "Open recording", start_dir or str(output_root or ""),
+                "Recording (*.mp4 *.mov *.avi *.mkv *.parquet *.json);;All Files (*)",
+            )
         if not video_path:
             return
-    from aihumo.recordings import companions
     pair = companions(video_path)
+    if pair is None and Path(video_path).is_dir():
+        raise ValueError("Select the video folder (for example V0001) containing recording.json and features.parquet.")
     if pair and parquet_path and Path(parquet_path).resolve() != pair[1].resolve():
         raise ValueError("The selected feature table belongs to another recording.")
     if pair:

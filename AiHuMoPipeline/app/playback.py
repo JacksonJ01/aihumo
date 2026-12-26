@@ -178,23 +178,52 @@ class TimestampedCapture:
         return False, None
 
 
+def matchesMigratedVideo(clean, skeletonPath: Path, frameCount: int) -> bool:
+    """Check corresponding images when older recordings lack a source fingerprint."""
+    skeleton = _open_playback_capture(skeletonPath)
+    try:
+        if not skeleton.isOpened() or int(skeleton.get(cv2.CAP_PROP_FRAME_COUNT)) != frameCount:
+            return False
+        for index in (0, frameCount // 2, frameCount - 1):
+            images = []
+            for capture in (clean, skeleton):
+                if not capture.set(cv2.CAP_PROP_POS_FRAMES, index):
+                    return False
+                ok, frame = capture.read()
+                if not ok:
+                    return False
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                images.append(cv2.resize(gray, (128, 72), interpolation=cv2.INTER_AREA))
+            if cv2.mean(cv2.absdiff(*images))[0] > 8:
+                return False
+        return clean.set(cv2.CAP_PROP_POS_FRAMES, 0)
+    finally:
+        skeleton.release()
+
+
 def open_review_video(path: Path, metadata: dict, frame_count: int, *, timestamps=None):
     """Prefer the recorded clean source when its identity and frame mapping match."""
     processed = metadata.get("processed_video")
     registered = bool(processed and (path.parent / processed).resolve() == path.resolve())
     baked = (registered and path.stem != "original") or path.stem.endswith("_skeleton") or path.name == "skeleton.mp4"
     source = metadata.get("source_video")
-    fingerprint = metadata.get("source_fingerprint", {})
-    if registered and source and fingerprint.get("size_bytes") is not None:
+    fingerprint = metadata.get("source_fingerprint") or {}
+    migrated = (
+        not fingerprint and path.name == "skeleton.mp4" and bool(metadata.get("migration"))
+        and bool(metadata.get("sourceLandmarksSha256")) and Path(source or "").stem == "original"
+        and (path.parent / "recording.json").is_file()
+    )
+    if registered and source and (migrated or fingerprint.get("size_bytes") is not None):
         clean = path.parent / source
         if clean.is_file() and clean.resolve() != path.resolve():
             info = clean.stat()
-            if info.st_size == fingerprint["size_bytes"] and info.st_mtime_ns == fingerprint.get("modified_ns"):
+            if migrated or (info.st_size == fingerprint["size_bytes"] and info.st_mtime_ns == fingerprint.get("modified_ns")):
                 capture = _open_playback_capture(clean)
                 size = metadata.get("resolution", {})
                 if (capture.isOpened() and int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == frame_count
                         and int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)) == size.get("width")
-                        and int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)) == size.get("height")):
+                        and int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)) == size.get("height")
+                        and (not migrated or matchesMigratedVideo(capture, path, frame_count))):
                     fps = capture.get(cv2.CAP_PROP_FPS)
                     if timestamps is not None and isfinite(fps) and fps > 0:
                         times = np.asarray(timestamps, dtype=float)

@@ -31,6 +31,8 @@ def companions(path):
         video = original
     if video is None or not (d / 'features.parquet').is_file():
         raise ValueError(f'Process the original in Mode 0 first: {d}')
+    if not (d / 'metadata.json').is_file():
+        raise ValueError(f'Missing metadata.json in {d}. Finish processing this recording in Mode 0.')
     return video, d / 'features.parquet', d / 'metadata.json', d / 'annotations.json'
 
 def digest(path):
