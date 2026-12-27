@@ -1,0 +1,57 @@
+name: Refresh Graphify source map
+on:
+  push:
+    branches: [aihmmapps-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: graphify-index
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'JacksonJ01/aihumo' && github.ref == 'refs/heads/aihmmapps-baseline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Generate source-only navigation pages
+        run: |
+          python -m pip install 'graphifyy[sql]==0.9.133'
+          python tools/buildGraphifyMap.py "$GITHUB_SHA" "$RUNNER_TEMP/map"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graphify-map
+          path: ${{ runner.temp }}/map/*.md
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: graphify-index
+      - uses: actions/download-artifact@v8
+        with:
+          name: graphify-map
+          path: ${{ runner.temp }}/map
+      - name: Update only the source map branch
+        shell: bash
+        run: |
+          set -eu
+          test "$(git ls-remote origin refs/heads/aihmmapps-baseline | cut -f1)" = "$GITHUB_SHA"
+          grep -F "$GITHUB_SHA" "$RUNNER_TEMP/map/README.md"
+          cp "$RUNNER_TEMP"/map/*.md .
+          git add -- '*.md'
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh source map for $GITHUB_SHA"
+          git push origin HEAD:refs/heads/graphify-index
