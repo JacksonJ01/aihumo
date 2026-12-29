@@ -67,7 +67,7 @@ export default function AnnotationHubPage() {
         aside={
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
             <StatCard label="Browser navigation" value="In-page" detail="Annotation routes no longer open a separate window." icon={Activity} />
-            <StatCard label="Video privacy" value="Local" detail="Selected annotation video bytes remain in this browser." icon={ShieldCheck} />
+            <StatCard label="Video privacy" value="Private" detail="Local by default; explicit uploads are owner-only." icon={ShieldCheck} />
             <StatCard label="Shared format" value="JSON" detail="Web annotations remain portable to AIHuMo workflows." icon={FileJson2} />
           </div>
         }
