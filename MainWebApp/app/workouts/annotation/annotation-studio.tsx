@@ -15,6 +15,9 @@ import {
   Upload,
 } from "lucide-react";
 
+import { hashSource, identityFor, loadCloudDraft, saveCloudDraft, type CloudBinding } from "@/lib/annotationCloud";
+import { listStoredRecordings, reopenStoredRecording, uploadSource, type StoredRecording } from "@/lib/annotationStorage";
+
 const MOVEMENT_TYPES = ["N/A", "Carry", "Core", "Hinge", "Jump", "Lunge", "Locomotion", "Pull", "Push", "Rotate", "Squat"] as const;
 const EXERCISES_BY_MOVEMENT: Record<string, string[]> = {
   "N/A": ["N/A"],
@@ -190,6 +193,14 @@ const inputClass = "w-full rounded-2xl border border-black/10 bg-background/70 p
 export default function AnnotationStudio() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoUrlRef = useRef<string | null>(null);
+  const sourceFileRef = useRef<File | null>(null);
+  const cloudBindingRef = useRef<CloudBinding | null>(null);
+  const cloudPendingRef = useRef(false);
+  const resumeRef = useRef<{ frame: number; time: number; frameCount: number; duration: number; fps: number } | null>(null);
+  const [storedRecordings, setStoredRecordings] = useState<StoredRecording[]>([]);
+  const [selectedStoredRecording, setSelectedStoredRecording] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState("Private cloud drafts require sign-in and the same original video and frame clock.");
   const [videoName, setVideoName] = useState("");
   const [fps, setFps] = useState(30);
   const [frameCount, setFrameCount] = useState(0);
@@ -359,15 +370,20 @@ export default function AnnotationStudio() {
     setSessionMetadata(metadata);
     setFps(importedFps || 30);
     setFrameRows(nextRows);
+    setFrameCount(nextRows.length ? nextRows.length : Math.max(1, Math.ceil(durationS * (importedFps || 30))));
     setAnnotations(nextAnnotations);
     resetForm();
     setDirty(true);
     setStatus(`Loaded ${sourceName}: ${nextAnnotations.length} annotations and ${nextRows.length || "no explicit"} frame timing rows.`);
-  }, [fps, resetForm]);
+  }, [durationS, fps, resetForm]);
 
   const readJsonFile = useCallback(async (file: File, annotationsOnly: boolean) => {
+    if (cloudPendingRef.current) return;
+    const sourceAtImport = sourceFileRef.current;
+    cloudBindingRef.current = null;
     try {
       const payload: unknown = JSON.parse(await file.text());
+      if (cloudPendingRef.current || sourceFileRef.current !== sourceAtImport) return;
       if (annotationsOnly) {
         const data = asRecord(payload);
         const nextAnnotations = normalizeAnnotations(data.annotations ?? payload);
@@ -385,6 +401,7 @@ export default function AnnotationStudio() {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
+      if (cloudPendingRef.current) return;
       const target = event.target as HTMLElement | null;
       const editingText = target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
       if (editingText && !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -414,32 +431,111 @@ export default function AnnotationStudio() {
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
   }, []);
 
-  useEffect(() => {
-    if (!videoName || !annotations.length) return;
-    const key = `aihumo:web-annotation:${videoName}`;
-    try { localStorage.setItem(key, JSON.stringify(exportPayload(true))); } catch { /* local quota is optional */ }
-  }, [annotations, exportPayload, videoName]);
-
+  // Legacy filename-keyed autosaves are preserved but never automatically applied
+  // to another file. Explicit exports and content-addressed cloud drafts are safe.
   const handleVideoFile = useCallback((file?: File) => {
-    if (!file) return;
+    if (!file || cloudPendingRef.current) return;
+    if (annotations.length && !window.confirm("Switch videos and clear the current editor? Export your local annotations first.")) return;
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     const url = URL.createObjectURL(file);
     videoUrlRef.current = url;
+    sourceFileRef.current = file;
+    cloudBindingRef.current = null;
+    resumeRef.current = null;
+    setAnnotations([]); setFrameRows([]); setSessionMetadata({}); setFps(30);
+    setCurrentFrame(0); setFrameCount(0); setDurationS(0); resetForm();
     setVideoName(file.name);
-    setStatus(`${file.name} loaded locally. Add a session JSON to continue existing annotations.`);
+    setStatus(`${file.name} loaded locally. Import a matching session or load a private cloud draft.`);
+    setCloudStatus("Original video loaded. Cloud save/load checks the exact file hash and timing.");
     setDirty(true);
     if (videoRef.current) {
       videoRef.current.src = url;
       videoRef.current.load();
     }
+  }, [resetForm, annotations.length]);
+
+  const cloudAction = useCallback(async (mode: "save" | "load" | "upload") => {
+    const file = sourceFileRef.current;
+    if (!file || cloudPendingRef.current) return;
+    if (mode === "upload" && !window.confirm("Upload this original video to your private AIHuMo storage? Only your signed-in account can read it. Confirm that you own or have permission to upload this clip.")) return;
+    if (mode === "load" && annotations.length && !window.confirm("Replace the current local annotations with the matching cloud revision? Export your local JSON first to preserve it.")) return;
+    cloudPendingRef.current = true;
+    setCloudBusy(true);
+    videoRef.current?.pause();
     try {
-      const autosave = localStorage.getItem(`aihumo:web-annotation:${file.name}`);
-      if (autosave) importPayload(JSON.parse(autosave), "browser autosave");
-    } catch { /* ignore invalid browser autosaves */ }
-  }, [importPayload]);
+      const digest = await hashSource(file);
+      const { identity, timing } = await identityFor(file, digest, frameRows, fps, frameCount, durationS);
+      if (mode === "load") {
+        const result = await loadCloudDraft(identity);
+        if (!result) { setCloudStatus("No cloud draft matches the exact source and timing. Import the original frame-clock JSON if it was used."); return; }
+        setAnnotations(normalizeAnnotations(result.payload.annotations));
+        resetForm();
+        cloudBindingRef.current = result.binding;
+        const cursor = Number(result.payload.cursorFrame ?? 0);
+        if (Number.isInteger(cursor)) seekFrame(cursor);
+        setDirty(false);
+        setCloudStatus(`Loaded private cloud revision ${result.binding.revision}. ${identity.clockKind === "estimatedFps" ? "Estimated frame clock, not validated native PTS." : "Imported frame clock."}`);
+      } else {
+        const payload = { schemaVersion: "aihumo.web.annotation.v1", annotations: sortedAnnotations, recording: identity, timing, cursorFrame: Math.min(identity.frameCount-1,Math.max(0,currentFrame)) };
+        const binding = await saveCloudDraft(identity, payload, cloudBindingRef.current);
+        cloudBindingRef.current = binding;
+        if (mode === "upload") {
+          setCloudStatus(`Revision ${binding.revision} saved. Uploading original…`);
+          try { await uploadSource(file,binding,(percent) => setCloudStatus(`Revision ${binding.revision} saved; upload ${percent}%`)); }
+          catch (error) { throw new Error(`Annotations saved as revision ${binding.revision}. ${error instanceof Error ? error.message : "Video upload failed."}`); }
+          setStoredRecordings(await listStoredRecordings());
+          setCloudStatus(`Private video verified and revision ${binding.revision} saved. Open it from your recording list on another device.`);
+        } else setCloudStatus(`Saved private cloud revision ${binding.revision}. ${identity.clockKind === "estimatedFps" ? "Estimated frame clock; do not treat as ground truth." : "Imported frame clock, not independently validated."}`);
+      }
+    } catch (error) {
+      setCloudStatus(error instanceof Error ? error.message : "Cloud operation failed. Local JSON export is still available.");
+    } finally {
+      cloudPendingRef.current = false; setCloudBusy(false);
+    }
+  }, [annotations.length, fps, frameRows, durationS, frameCount, currentFrame, resetForm, seekFrame, sortedAnnotations]);
+
+  const refreshCloudVideos = useCallback(async () => {
+    if (cloudPendingRef.current) return;
+    cloudPendingRef.current = true; setCloudBusy(true);
+    try { const list = await listStoredRecordings(); setStoredRecordings(list); setCloudStatus(`${list.length} private original video(s) available.`); }
+    catch (error) { setCloudStatus(error instanceof Error ? error.message : "Unable to read private videos."); }
+    finally { cloudPendingRef.current = false; setCloudBusy(false); }
+  }, []);
+
+  const openCloudVideo = useCallback(async () => {
+    if (!selectedStoredRecording || cloudPendingRef.current) return;
+    if (annotations.length && !window.confirm("Open the saved private recording and replace current local edit state? Export local JSON first if necessary.")) return;
+    cloudPendingRef.current = true; setCloudBusy(true);
+    videoRef.current?.pause();
+    try {
+      setCloudStatus("Downloading and verifying the exact original video…");
+      const result = await reopenStoredRecording(selectedStoredRecording);
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+      const url = URL.createObjectURL(result.file); videoUrlRef.current = url; sourceFileRef.current = result.file;
+      cloudBindingRef.current = result.draft.binding;
+      resumeRef.current = { frame: result.cursorFrame, time: result.timing[result.cursorFrame]?.timeElapsedS ?? result.cursorFrame / result.identity.fps, frameCount: result.identity.frameCount, duration: result.identity.durationSeconds, fps: result.identity.fps };
+      setVideoName(result.file.name); setFrameRows(result.timing); setFps(result.identity.fps);
+      setFrameCount(result.identity.frameCount); setDurationS(result.identity.durationSeconds);
+      setAnnotations(normalizeAnnotations(result.draft.payload.annotations)); resetForm(); setDirty(false);
+      if (videoRef.current) { videoRef.current.src = url; videoRef.current.load(); }
+      setCloudStatus(`Original hash and timeline verified; loaded revision ${result.draft.binding.revision}. ${result.identity.clockKind === "estimatedFps" ? "Estimated FPS draft only." : "Imported clock, not independently validated."}`);
+    } catch (error) { setCloudStatus(error instanceof Error ? error.message : "Unable to reopen private video."); }
+    finally { cloudPendingRef.current = false; setCloudBusy(false); }
+  }, [annotations.length, resetForm, selectedStoredRecording]);
 
   const handleMetadata = useCallback(() => {
     const duration = Number(videoRef.current?.duration) || 0;
+    const resume = resumeRef.current;
+    if (resume) {
+      resumeRef.current = null;
+      if (!duration || Math.abs(duration - resume.duration) > Math.max(.05, 1/resume.fps)) {
+        sourceFileRef.current = null; cloudBindingRef.current = null; setFrameCount(0);
+        setCloudStatus("Playback duration does not match the saved source clock. Cloud saving is blocked."); return;
+      }
+      setDurationS(duration); setFrameCount(resume.frameCount); setCurrentFrame(resume.frame);
+      if (videoRef.current) videoRef.current.currentTime = Math.min(duration,resume.time);
+      return;
+    }
     setDurationS(duration);
     const highestFrame = frameRows.reduce((highest, row, index) => Math.max(highest, toFrame(row.frameIndex ?? row.frame_id ?? index)), -1);
     setFrameCount(highestFrame >= 0 ? highestFrame + 1 : Math.max(1, Math.ceil(duration * fps)));
@@ -468,12 +564,14 @@ export default function AnnotationStudio() {
   }, [fps, frameRows.length, timeSortedRows]);
 
   const resetWorkspace = useCallback(() => {
+    if (cloudPendingRef.current) return;
+    sourceFileRef.current = null; cloudBindingRef.current = null; resumeRef.current = null;
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     videoUrlRef.current = null;
     if (videoRef.current) { videoRef.current.removeAttribute("src"); videoRef.current.load(); }
     setVideoName(""); setFrameRows([]); setAnnotations([]); setSessionMetadata({});
     setFrameCount(0); setDurationS(0); setCurrentFrame(0); setDirty(false); setIsPlaying(false);
-    resetForm(); setStatus("Workspace reset. Select a custom video to begin.");
+    resetForm(); setStatus("Workspace reset. Select a custom video to begin."); setCloudStatus("No video loaded.");
   }, [resetForm]);
 
   const formRules = useMemo(() => ({
@@ -512,13 +610,13 @@ export default function AnnotationStudio() {
   );
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={cloudBusy} className="min-w-0 space-y-6">
       <section className="surface-card px-5 py-6 md:px-8">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <div className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Local source files</div>
             <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-foreground">Load a workout and continue where you left off.</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">Your video remains local. Optional session and annotation JSON files restore timing, context, and previous labels.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">Videos remain local unless you explicitly upload an original to your private grading library. Optional session JSON restores timing and context.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="button-secondary gap-2" onClick={() => downloadJson(false)} disabled={!annotations.length}><Save className="h-4 w-4" /> Save JSON</button>
@@ -533,13 +631,32 @@ export default function AnnotationStudio() {
           <label className="grid gap-2"><FieldLabel>Existing annotations JSON</FieldLabel><span className={`${inputStyle} flex cursor-pointer items-center gap-2`}><FileJson2 className="h-4 w-4 text-primary" /><span>Choose optional annotations</span><input className="sr-only" type="file" accept=".json,application/json" onChange={(event) => event.target.files?.[0] && void readJsonFile(event.target.files[0], true)} /></span></label>
         </div>
         <div className="mt-4 rounded-2xl border border-black/10 bg-background/65 px-4 py-3 text-sm text-muted-foreground">{status}</div>
+        <section className="mt-4 rounded-2xl border border-black/10 bg-background/65 p-4">
+          <h3 className="font-semibold">Private cloud grading drafts</h3>
+          <p className="mt-2 text-sm text-muted-foreground">Sign in and select an original video (up to 50 MB). Save creates a private revision. Upload original explicitly to reopen the video and matching grade on another device. Estimated FPS is draft-only.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="button-primary" disabled={cloudBusy || !videoName || !frameCount} onClick={() => void cloudAction("save")}>Save private draft</button>
+            <button type="button" className="button-secondary" disabled={cloudBusy || !videoName || !frameCount} onClick={() => void cloudAction("load")}>Load private draft</button>
+            <button type="button" className="button-secondary" disabled={cloudBusy || !videoName || !frameCount} onClick={() => void cloudAction("upload")}>Save and upload original</button>
+            <button type="button" className="button-secondary" disabled={cloudBusy} onClick={() => void refreshCloudVideos()}>Refresh private videos</button>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <label className="text-sm" htmlFor="privateRecording">Private video</label>
+            <select id="privateRecording" className={inputClass} value={selectedStoredRecording} onChange={event => setSelectedStoredRecording(event.target.value)}>
+              <option value="">Choose a saved original</option>
+              {storedRecordings.map(item => <option key={item.id} value={item.id}>{item.videoName} · {item.sourceSha256.slice(0,8)} · {item.clockKind === "estimatedFps" ? "estimated FPS" : "imported clock"}</option>)}
+            </select>
+            <button type="button" className="button-primary" disabled={cloudBusy || !selectedStoredRecording} onClick={() => void openCloudVideo()}>Open private video and grade</button>
+          </div>
+          <p role="status" aria-live="polite" className="mt-3 text-sm">{cloudStatus}</p>
+        </section>
       </section>
 
       <section className="grid gap-4 md:grid-cols-4">
         {metric("Frame", frameCount ? `${currentFrame} / ${Math.max(0, frameCount - 1)}` : "—")}
         {metric("Annotations", String(annotations.length).padStart(2, "0"))}
         {metric("FPS", fps.toFixed(3))}
-        {metric("Save state", dirty ? "Unsaved" : "Saved locally")}
+        {metric("Save state", dirty ? "Local changes" : "No unsaved local changes")}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,.85fr)] xl:items-start">
@@ -615,7 +732,7 @@ export default function AnnotationStudio() {
       <section className="rounded-[24px] border border-black/10 bg-background/65 px-5 py-5 text-sm leading-7 text-muted-foreground">
         <strong className="text-foreground">Data note.</strong> This browser workspace preserves the mobile annotation workflow without changing feature Parquet files. MediaPipe processing and canonical Parquet generation remain desktop/server tasks; exported annotations stay separate as the source of truth.
       </section>
-    </div>
+    </fieldset>
   );
 }
 
