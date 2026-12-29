@@ -38,7 +38,7 @@ const securityHeaders = [
       "font-src 'self' data: https:",
       "style-src 'self' 'unsafe-inline'",
       `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.jsdelivr.net${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : " 'wasm-unsafe-eval'"}`,
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+      "connect-src 'self' https://*.supabase.co https://*.storage.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net",
       "media-src 'self' blob:",
       "worker-src 'self' blob:",
       "frame-src 'self' https://challenges.cloudflare.com",
